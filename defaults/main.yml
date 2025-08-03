@@ -7,13 +7,11 @@ storage_config:
     path: /var/lib/vz
     content: iso,vztmpl,backup
     shared: 0
-  - name: local-lvm
-    type: lvmthin
-    thinpool: data
-    vgname: pve
-    content: rootdir,images
-  - name: local-zfs
-    type: zfspool
-    pool: rpool/data
-    sparse: ""
-    content: images,rootdir
+
+skip_post_install_config: false
+post_install_correct_sources: true
+post_install_disable_erepo: true
+post_install_enable_nsrepo: true
+post_install_disable_subnag: true
+post_install_disable_pvetestrepo: true
+post_install_disable_ceph: true
