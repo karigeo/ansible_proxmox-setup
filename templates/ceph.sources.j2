@@ -1,0 +1,20 @@
+## /etc/apt/sources.list.d/ceph.sources
+{% if not post_install_disable_ceph %}
+{% if post_install_disable_erepo %}# {% endif %}Types: deb
+{% if post_install_disable_erepo %}# {% endif %}URIs: https://enterprise.proxmox.com/debian/ceph-squid
+{% if post_install_disable_erepo %}# {% endif %}Suites: {{ distro_release }}
+{% if post_install_disable_erepo %}# {% endif %}Components: enterprise
+{% if post_install_disable_erepo %}# {% endif %}Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
+
+{% if not post_install_enable_nsrepo %}# {% endif %}Types: deb
+{% if not post_install_enable_nsrepo %}# {% endif %}URIs: http://download.proxmox.com/debian/ceph-squid
+{% if not post_install_enable_nsrepo %}# {% endif %}Suites: {{ distro_release }}
+{% if not post_install_enable_nsrepo %}# {% endif %}Components: no-subscription
+{% if not post_install_enable_nsrepo %}# {% endif %}Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
+
+{% if post_install_disable_pvetestrepo %}# {% endif %}Types: deb
+{% if post_install_disable_pvetestrepo %}# {% endif %}URIs: http://download.proxmox.com/debian/ceph-squid
+{% if post_install_disable_pvetestrepo %}# {% endif %}Suites: {{ distro_release }}
+{% if post_install_disable_pvetestrepo %}# {% endif %}Components: test
+{% if post_install_disable_pvetestrepo %}# {% endif %}Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
+{% endif %}

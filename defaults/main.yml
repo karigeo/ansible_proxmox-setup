@@ -1,5 +1,6 @@
 ---
 debug: false
+distro_release: trixie
 define_storage_locations: true
 storage_config:
   - name: local

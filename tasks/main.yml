@@ -1,15 +1,15 @@
 ---
 - name: Add Proxmox VE repository to apt sources
   ansible.builtin.template:
-    src: pve-install-repo.list.j2
-    dest: "/etc/apt/sources.list.d/pve-install-repo.list"
+    src: proxmox-install.sources.j2
+    dest: "/etc/apt/sources.list.d/proxmox-install.sources"
     owner: root
     group: root
     mode: "0o644"
 
 - name: Add apt key
   ansible.builtin.apt_key:
-    url: https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg
+    url: "https://enterprise.proxmox.com/debian/proxmox-{{ distro_release }}-bookworm.gpg"
 
 - name: Update apt and fully upgrade system
   ansible.builtin.apt:
@@ -90,75 +90,52 @@
       when:
         - post_install_correct_sources | default(true)
       block:
-        - name: Remove sources.list.d/'releasename'.list
+        - name: Remove pve sources used during installation
           ansible.builtin.file:
-            path: "/etc/apt/sources.list.d/{{ ansible_distribution_release }}.list"
+            path: /etc/apt/sources.list.d/proxmox-install.sources
             state: absent
-        - name: Write contents to /etc/apt/sources.list
-          ansible.builtin.copy:
-            content: |
-              deb http://deb.debian.org/debian {{ ansible_distribution_release }} main contrib
-              deb http://deb.debian.org/debian {{ ansible_distribution_release }}-updates main contrib
-              deb http://security.debian.org/debian-security {{ ansible_distribution_release }}-security main contrib
-            dest: /etc/apt/sources.list
+
+        - name: Setup apt sources for Debian
+          ansible.builtin.template:
+            src: debian.sources.j2
+            dest: "/etc/apt/sources.list.d/debian.sources"
             owner: root
             group: root
             mode: '0644'
+
         - name: Disable Non Free Firmware
           ansible.builtin.copy:
             content: |
               APT::Get::Update::SourceListWarnings::NonFreeFirmware "false";
-            dest: "/etc/apt/apt.conf.d/no-{{ ansible_distribution_release }}-firmware.conf"
+            dest: "/etc/apt/apt.conf.d/no-bookworm-firmware.conf"
+            owner: root
+            group: root
+            mode: '0644'
+          when: distro_release = "bookworm"
+
+        - name: Adding PVE enterprise sources file
+          ansible.builtin.template:
+            src: pve-enterprise.sources.j2
+            dest: "/etc/apt/sources.list.d/pve-enterprise.sources"
             owner: root
             group: root
             mode: '0644'
 
-    - name: Disabling 'pve-enterprise' repository
-      when:
-        - post_install_disable_erepo | default(true)
-      ansible.builtin.copy:
-        content: |
-          # deb https://enterprise.proxmox.com/debian/pve {{ ansible_distribution_release }} pve-enterprise
-        dest: /etc/apt/sources.list.d/pve-enterprise.list
-        owner: root
-        group: root
-        mode: '0644'
-
-    - name: Enabling 'pve-no-subscription' repository
-      when:
-        - post_install_enable_nsrepo | default(true)
-      ansible.builtin.copy:
-        content: |
-          deb http://download.proxmox.com/debian/pve {{ ansible_distribution_release }} pve-no-subscription
-        dest: /etc/apt/sources.list.d/pve-install-repo.list
-        owner: root
-        group: root
-        mode: '0644'
-
-    - name: Add (disabled) 'pvetest' repository
-      when:
-        - post_install_disable_pvetestrepo | default(true)
-      ansible.builtin.copy:
-        content: |
-          # deb http://download.proxmox.com/debian/pve {{ ansible_distribution_release }} pvetest
-        dest: /etc/apt/sources.list.d/pvetest-for-beta.list
-        owner: root
-        group: root
-        mode: '0644'
-
-    - name: Disable 'ceph' repository
-      when:
-        - post_install_disable_ceph | default(true)
-      ansible.builtin.copy:
-        content: |
-          # deb https://enterprise.proxmox.com/debian/ceph-quincy {{ ansible_distribution_release }} enterprise
-          # deb http://download.proxmox.com/debian/ceph-quincy {{ ansible_distribution_release }} no-subscription
-          # deb https://enterprise.proxmox.com/debian/ceph-reef {{ ansible_distribution_release }} enterprise
-          # deb http://download.proxmox.com/debian/ceph-reef {{ ansible_distribution_release }} no-subscription
-        dest: /etc/apt/sources.list.d/ceph.list
-        owner: root
-        group: root
-        mode: '0644'
+        - name: Adding PVE non-subscription and test sources file
+          ansible.builtin.template:
+            src: proxmox.sources.j2
+            dest: "/etc/apt/sources.list.d/proxmox.sources"
+            owner: root
+            group: root
+            mode: '0644'
+            
+        - name: Adding CEPH sources file
+          ansible.builtin.template:
+            src: ceph.sources.j2
+            dest: "/etc/apt/sources.list.d/ceph.sources"
+            owner: root
+            group: root
+            mode: '0644'
 
     - name: Update APT cache and upgrade system
       ansible.builtin.apt:
