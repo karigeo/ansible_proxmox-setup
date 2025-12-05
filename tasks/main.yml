@@ -1,15 +1,18 @@
 ---
-- name: Add Proxmox VE repository to apt sources
+- name: Add Proxmox VE repository to apt sources for installation
   ansible.builtin.template:
     src: proxmox-install.sources.j2
-    dest: "/etc/apt/sources.list.d/proxmox-install.sources"
+    dest: "/etc/apt/sources.list.d/proxmox.sources"
     owner: root
     group: root
     mode: "0o644"
 
-- name: Add apt key
-  ansible.builtin.apt_key:
-    url: "https://enterprise.proxmox.com/debian/proxmox-{{ distro_release }}-bookworm.gpg"
+- name: Add Proxmox repo key
+  ansible.builtin.shell:
+    cmd: |
+      curl -s https://enterprise.proxmox.com/debian/proxmox-archive-keyring-{{ distro_release }}.gpg | gpg -o /usr/share/keyrings/proxmox-archive-keyring.gpg --dearmor
+  register: cmd_output
+  changed_when: cmd_output.rc == 0
 
 - name: Update apt and fully upgrade system
   ansible.builtin.apt:
@@ -81,6 +84,48 @@
         state: present
       loop: "{{ storage_config }}"
 
+- name: Create or edit /etc/default/pveproxy to restict access to Webinterface
+  when:
+    - config_pveproxy_access | default(false)
+  block:
+
+    - name: Check if /etc/default/pveproxy already exists
+      ansible.builtin.stat:
+        path: /etc/default/pveproxy
+      register: pveproxy
+
+    - name: Create / touch pveproxy if it does not exist already
+      shell: "touch //etc/default/pveproxy"
+      when:
+        - not pveproxy.stat.exists
+
+    - name: Debug print pveproxy configuration
+      ansible.builtin.debug:
+        msg: "{{ pveproxy_access }}"
+      when:
+        - debug | default(false)
+
+    - name: Update pveproxy ALLOW_FROM
+      ansible.builtin.lineinfile:
+        path: /etc/default/pveproxy
+        regexp: '^ALLOW_FROM="[^"]*"$'
+        line: 'ALLOW_FROM="{{ pveproxy_access.allow }}"'
+        backup: yes
+
+    - name: Update pveproxy DENY_FROM
+      ansible.builtin.lineinfile:
+        path: /etc/default/pveproxy
+        regexp: '^DENY_FROM="[^"]*"$'
+        line: 'DENY_FROM="{{ pveproxy_access.deny }}"'
+        backup: yes
+
+    - name: Update pveproxy POLICY
+      ansible.builtin.lineinfile:
+        path: /etc/default/pveproxy
+        regexp: '^POLICY="[^"]*"$'
+        line: 'POLICY="{{ pveproxy_access.policy }}"'
+        backup: yes
+
 - name: Run Post Install Config
   when:
     - not skip_post_install_config | default(false)
@@ -103,7 +148,7 @@
             group: root
             mode: '0644'
 
-        - name: Disable Non Free Firmware
+        - name: Disable Non Free Firmware Warning (only Bookworm)
           ansible.builtin.copy:
             content: |
               APT::Get::Update::SourceListWarnings::NonFreeFirmware "false";
@@ -111,7 +156,7 @@
             owner: root
             group: root
             mode: '0644'
-          when: distro_release = "bookworm"
+          when: distro_release == "bookworm"
 
         - name: Adding PVE enterprise sources file
           ansible.builtin.template:
@@ -128,7 +173,7 @@
             owner: root
             group: root
             mode: '0644'
-            
+
         - name: Adding CEPH sources file
           ansible.builtin.template:
             src: ceph.sources.j2
@@ -158,3 +203,49 @@
       ansible.builtin.command: "apt --reinstall install proxmox-widget-toolkit"
       register: cmd_output
       changed_when: cmd_output.rc == 0
+
+# [ Final Reboot of Remote System ]###########################################
+- name: Final Reboot of Remote System Block
+  block:
+
+    # [ Create System Snapshot Before Reboot ]#################################
+    - name: Update facts to get latest timestamp for snapshot
+      ansible.builtin.setup:
+#        filter: ansible_date_time
+
+    - name: Create pmx_setup snapshot of root pool dataset
+      ansible.builtin.shell:
+        cmd:
+          zfs snapshot {{ root_pool_dataset_path }}@pmx_setup-{{ ansible_date_time.iso8601_basic_short }}
+      args:
+        executable: /bin/bash
+      register: cmd_output
+      changed_when: cmd_output.rc == 0
+
+    - name: Final Remote Restart
+      ansible.builtin.pause:
+        prompt: |
+
+          ##########################################################
+          # {{ (ansible_ssh_host | default(ansible_host)) | default(inventory_hostname) }} will be rebooted.
+          ##########################################################
+
+          Press ENTER to reboot:
+
+          * Check Root password. If you haven't changed it yet, it still might be expired.
+          * Ansible password is disabled, only SSH key connection allowed.
+          * ZFS snapshot for Proxmox setup "@@pmx_setup-<TIMESTAMP>" created.
+          * You should be able to reach the Proxmox Web UI at:
+            https://{{ (ansible_ssh_host | default(ansible_host)) | default(inventory_hostname) }}:8006
+
+          * If Dropbear has been installed and configured, example connection:
+            ssh -i ~/.ssh/<public_key> -p 222 {{ (ansible_ssh_host | default(ansible_host)) | default(inventory_hostname) }}
+
+          Press ENTER to reboot {{ (ansible_ssh_host | default(ansible_host)) | default(inventory_hostname) }}
+
+    - name: Commencing Reboot, will take a few minutes....
+      ansible.builtin.reboot:
+        pre_reboot_delay: 30
+        reboot_timeout: 3600
+
+###############################################################################

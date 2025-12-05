@@ -1,0 +1,2 @@
+---
+root_pool_dataset_path: "{{ root_pool_name }}/ROOT/{{ root_dataset_name }}"

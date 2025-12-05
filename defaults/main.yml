@@ -9,6 +9,11 @@ storage_config:
     content: iso,vztmpl,backup
     shared: 0
 
+pveproxy_access:
+  allow: "all"
+  deny: ""
+  policy: "allow"
+
 skip_post_install_config: false
 post_install_correct_sources: true
 post_install_disable_erepo: true
@@ -16,3 +21,6 @@ post_install_enable_nsrepo: true
 post_install_disable_subnag: true
 post_install_disable_pvetestrepo: true
 post_install_disable_ceph: true
+
+root_pool_name: "rpool"
+root_dataset_name: "pve-1"

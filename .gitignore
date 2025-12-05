@@ -4,3 +4,4 @@ playbook.yml
 inventory.yml
 ansible.cfg
 .vscode/
+.ansible/
