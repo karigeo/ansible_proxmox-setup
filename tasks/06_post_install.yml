@@ -25,35 +25,110 @@
 - name: Remove the subscription nag
   when: pve_setup_remove_subscription_nag | bool
   block:
-    - name: Install the apt hook that removes the subscription nag
+    - name: Create the directory for the mobile UI snippet
+      ansible.builtin.file:
+        path: "{{ pve_setup_nag_snippet_path | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Install the mobile UI snippet
       ansible.builtin.copy:
-        content: >
-          DPkg::Post-Invoke { "if [ -s /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js ]
-          && ! grep -q -F 'NoMoreNagging' /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js;
-          then echo 'Removing subscription nag from UI...';
-          sed -i '/data\.status/{s/\!//;s/active/NoMoreNagging/}' /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js;
-          fi" };
-        dest: /etc/apt/apt.conf.d/no-nag-script
+        src: pve-setup-no-nag-mobile.html
+        dest: "{{ pve_setup_nag_snippet_path }}"
+        owner: root
+        group: root
+        mode: '0644'
+      register: pve_setup_nag_snippet
+
+    - name: Install the script that removes the subscription nag
+      ansible.builtin.template:
+        src: pve-setup-remove-nag.sh.j2
+        dest: "{{ pve_setup_nag_script_path }}"
+        owner: root
+        group: root
+        mode: '0755'
+      register: pve_setup_nag_script
+
+    - name: Install the apt hook that runs the script after dpkg
+      ansible.builtin.copy:
+        content: |
+          DPkg::Post-Invoke { "{{ pve_setup_nag_script_path }} || true"; };
+        dest: "{{ pve_setup_nag_hook_path }}"
         owner: root
         group: root
         mode: '0644'
       register: pve_setup_nag_hook
 
-    - name: Check whether the Web UI is already patched
-      ansible.builtin.command: grep -q NoMoreNagging /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js
+    - name: Check which UI files exist
+      ansible.builtin.stat:
+        path: "{{ item.path }}"
+      loop: "{{ pve_setup_nag_targets }}"
+      loop_control:
+        label: "{{ item.path }}"
+      register: pve_setup_nag_stat
+
+    - name: Check whether the existing UI files are patched
+      ansible.builtin.command: grep -q -F NoMoreNagging {{ item.item.path }}
+      loop: "{{ pve_setup_nag_stat.results }}"
+      loop_control:
+        label: "{{ item.item.path }}"
+      when: item.stat.exists
       register: pve_setup_nag_patched
       changed_when: false
       failed_when: pve_setup_nag_patched.rc > 1
 
-    # The hook patches proxmoxlib.js whenever dpkg runs, so reinstalling the
-    # package applies it. The apt module has no reinstall option.
-    - name: Reinstall proxmox-widget-toolkit to apply the hook  # noqa: command-instead-of-module
-      ansible.builtin.command: apt-get install --reinstall -y proxmox-widget-toolkit
+    - name: Run the script to patch the UI files
+      ansible.builtin.command: "{{ pve_setup_nag_script_path }}"
       changed_when: true
-      when: pve_setup_nag_hook is changed or pve_setup_nag_patched.rc != 0
+      when: >-
+        pve_setup_nag_snippet is changed
+        or pve_setup_nag_script is changed
+        or pve_setup_nag_hook is changed
+        or pve_setup_nag_patched.results | rejectattr('rc', 'undefined') | selectattr('rc', 'ne', 0) | list | length > 0
 
-- name: Remove the subscription nag hook
-  ansible.builtin.file:
-    path: /etc/apt/apt.conf.d/no-nag-script
-    state: absent
+- name: Restore the original UI files
   when: not pve_setup_remove_subscription_nag | bool
+  block:
+    - name: Remove the apt hook, the script and the snippet
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ pve_setup_nag_hook_path }}"
+        - "{{ pve_setup_nag_script_path }}"
+        - "{{ pve_setup_nag_snippet_path | dirname }}"
+
+    - name: Check which UI files exist
+      ansible.builtin.stat:
+        path: "{{ item.path }}"
+      loop: "{{ pve_setup_nag_targets }}"
+      loop_control:
+        label: "{{ item.path }}"
+      register: pve_setup_nag_stat
+
+    - name: Check which existing UI files are patched
+      ansible.builtin.command: grep -q -F NoMoreNagging {{ item.item.path }}
+      loop: "{{ pve_setup_nag_stat.results }}"
+      loop_control:
+        label: "{{ item.item.path }}"
+      when: item.stat.exists
+      register: pve_setup_nag_patched
+      changed_when: false
+      failed_when: pve_setup_nag_patched.rc > 1
+
+    - name: Collect the packages of the patched UI files
+      ansible.builtin.set_fact:
+        pve_setup_nag_reinstall: >-
+          {{ pve_setup_nag_patched.results
+             | rejectattr('rc', 'undefined')
+             | selectattr('rc', 'eq', 0)
+             | map(attribute='item.item.package')
+             | list }}
+
+    # The apt module has no reinstall option.
+    - name: Reinstall the packages to restore the original UI files  # noqa: command-instead-of-module
+      ansible.builtin.command: apt-get install --reinstall -y {{ pve_setup_nag_reinstall | join(' ') }}
+      changed_when: true
+      when: pve_setup_nag_reinstall | length > 0

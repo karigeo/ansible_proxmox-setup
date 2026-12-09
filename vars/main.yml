@@ -9,3 +9,16 @@ pve_setup_keyring_path: /usr/share/keyrings/proxmox-archive-keyring.gpg
 
 # Repository file used only while installing; removed in 06_post_install.yml
 pve_setup_install_repo_path: /etc/apt/sources.list.d/pve-install-repo.sources
+
+# Subscription nag removal (06_post_install.yml)
+pve_setup_nag_script_path: /usr/local/sbin/pve-setup-remove-nag
+pve_setup_nag_snippet_path: /usr/local/share/pve-setup/no-nag-mobile.html
+pve_setup_nag_hook_path: /etc/apt/apt.conf.d/no-nag-script
+pve_setup_nag_widget_js: /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js
+pve_setup_nag_mobile_tpl: /usr/share/pve-yew-mobile-gui/index.html.tpl
+# Patched files and the packages that restore them
+pve_setup_nag_targets:
+  - path: "{{ pve_setup_nag_widget_js }}"
+    package: proxmox-widget-toolkit
+  - path: "{{ pve_setup_nag_mobile_tpl }}"
+    package: pve-yew-mobile-gui

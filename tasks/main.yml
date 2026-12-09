@@ -21,5 +21,8 @@
   ansible.builtin.import_tasks: 06_post_install.yml
   when: pve_setup_post_install | bool
 
+- name: Enable or disable the HA services
+  ansible.builtin.import_tasks: 07_ha_services.yml
+
 - name: Snapshot and final reboot
-  ansible.builtin.import_tasks: 07_final.yml
+  ansible.builtin.import_tasks: 08_final.yml

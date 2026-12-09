@@ -1,0 +1,22 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Removes the subscription nag from the Proxmox VE desktop and mobile Web UI.
+# Called by the apt hook after every dpkg run and by Ansible. Idempotent: files
+# that are missing, empty or already patched are skipped, so this never exits
+# non-zero for "nothing to do".
+
+JS="{{ pve_setup_nag_widget_js }}"
+TPL="{{ pve_setup_nag_mobile_tpl }}"
+SNIPPET="{{ pve_setup_nag_snippet_path }}"
+
+if [ -s "$JS" ] && ! grep -q -F NoMoreNagging "$JS"; then
+    echo 'Removing subscription nag from desktop UI...'
+    sed -i '/data\.status/{s/!//;s/active/NoMoreNagging/}' "$JS"
+fi
+
+if [ -s "$TPL" ] && [ -s "$SNIPPET" ] && ! grep -q -F NoMoreNagging "$TPL"; then
+    echo 'Removing subscription nag from mobile UI...'
+    SNIPPET="$SNIPPET" perl -0777 -pi -e 'BEGIN { local $/; open(my $f, "<", $ENV{SNIPPET}) or die "$ENV{SNIPPET}: $!"; $s = <$f>; } s/<head>/<head>\n$s/;' "$TPL"
+fi
+
+exit 0

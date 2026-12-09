@@ -18,8 +18,9 @@ On top of the plain package installation the role switches to the Proxmox kernel
 3. **Install** (`03_install_pve.yml`): preseeds postfix, purges `systemd-timesyncd`, installs `proxmox-ve postfix open-iscsi chrony`, removes the Debian `linux-image-*` packages (only after the Proxmox kernel was verified), purges `zfs-dkms`, the Debian kernel headers and `/etc/dkms/zfs.conf` (`pve_setup_remove_zfs_dkms`) and runs `apt autoremove`.
 4. **storage.cfg** (`04_storage.yml`, `pve_setup_storage_manage`): one managed block per entry of `pve_setup_storage_config`.
 5. **pveproxy** (`05_pveproxy.yml`, `pve_setup_pveproxy_manage`): writes `/etc/default/pveproxy` and restarts pveproxy.
-6. **Post install** (`06_post_install.yml`, `pve_setup_post_install`): removes the installation repository, writes `pve-enterprise.sources`, `proxmox.sources` and `ceph.sources` (disabled stanzas use `Enabled: no`), runs `apt dist-upgrade`, installs or removes the subscription nag hook.
-7. **Final** (`07_final.yml`): runs handlers, takes the ZFS snapshot `<root dataset>@pve_setup-<date>`, asks for confirmation (`pve_setup_confirm_reboot`) and reboots (`pve_setup_final_reboot`).
+6. **Post install** (`06_post_install.yml`, `pve_setup_post_install`): removes the installation repository, writes `pve-enterprise.sources`, `proxmox.sources` and `ceph.sources` (disabled stanzas use `Enabled: no`), runs `apt dist-upgrade`, removes the subscription nag from the desktop and mobile Web UI (script `/usr/local/sbin/pve-setup-remove-nag`, run by an apt hook after every dpkg run) or, when disabled, removes script and hook and reinstalls the patched packages to restore the original files.
+7. **HA services** (`07_ha_services.yml`, `pve_setup_ha_services_enabled`): disables and stops `pve-ha-lrm` and `pve-ha-crm` (fails if HA resources are configured) or enables and starts them. `corosync` is not touched.
+8. **Final** (`08_final.yml`): runs handlers, takes the ZFS snapshot `<root dataset>@pve_setup-<date>`, asks for confirmation (`pve_setup_confirm_reboot`) and reboots (`pve_setup_final_reboot`).
 
 ## Role variables
 
@@ -43,7 +44,8 @@ Defaults are in `defaults/main.yml`, the specification in `meta/argument_specs.y
 | `pve_setup_repo_test` | `false` | Enable the pve-test repository. |
 | `pve_setup_ceph_repo` | `false` | Enable the Ceph repositories matching the repository switches above. |
 | `pve_setup_ceph_release` | `ceph-tentacle` | Ceph release in the repository URLs. |
-| `pve_setup_remove_subscription_nag` | `true` | Install the apt hook that removes the subscription dialog from the Web UI (removed again when `false`; an already patched file stays patched until `proxmox-widget-toolkit` is reinstalled). |
+| `pve_setup_remove_subscription_nag` | `true` | Remove the subscription dialog from the desktop and mobile Web UI (an apt hook re-applies the patch after package updates). `false` removes the hook and restores the original files by reinstalling `proxmox-widget-toolkit` and `pve-yew-mobile-gui`. |
+| `pve_setup_ha_services_enabled` | `false` | Enable `pve-ha-crm` and `pve-ha-lrm`. They are only needed for High Availability; when `false` they are disabled and stopped and the role fails if HA resources are configured. Set `true` on all nodes before using HA. `corosync` is not touched. |
 | `pve_setup_final_reboot` | `true` | Reboot at the end. |
 | `pve_setup_confirm_reboot` | `true` | Ask for ENTER before the final reboot, `false` for unattended runs. |
 
@@ -84,7 +86,7 @@ This is a breaking change. Positive switches replace the old negated ones.
 
 ## Rerun behaviour
 
-The role is safe to run again. The keyring is only downloaded if missing, the installation repository is only written while `proxmox-ve` is not installed, the reboot into the Proxmox kernel only happens if a non-`-pve` kernel is running, and package, file, storage and kernel command line tasks only change what differs. Each run takes a new ZFS snapshot `@pve_setup-<date>` and reboots at the end; set `pve_setup_final_reboot: false` to skip the reboot on reruns.
+The role is safe to run again. The keyring is only downloaded if missing, the installation repository is only written while `proxmox-ve` is not installed, the reboot into the Proxmox kernel only happens if a non-`-pve` kernel is running, and package, file, storage and kernel command line tasks only change what differs. The subscription nag script runs again only if a deployed file changed or a UI file is not patched. The HA step fails while HA resources are configured and `pve_setup_ha_services_enabled` is `false`. Each run takes a new ZFS snapshot `@pve_setup-<date>` and reboots at the end; set `pve_setup_final_reboot: false` to skip the reboot on reruns.
 
 ## Notes
 

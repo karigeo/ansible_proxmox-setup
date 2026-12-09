@@ -1,0 +1,41 @@
+<script>
+/* NoMoreNagging
+ * Added by the Ansible role ansible_proxmox-setup. Hides the subscription
+ * nag in the Proxmox VE mobile UI: the UI shows it when a node in the
+ * /api2/json/nodes response has no "level", so an empty level is filled in. */
+(function () {
+  var originalFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    return originalFetch(input, init).then(function (res) {
+      var path;
+      try {
+        path = new URL(String(input && input.url ? input.url : input), location.href).pathname;
+      } catch (e) {
+        return res;
+      }
+      if (path !== '/api2/json/nodes' && path !== '/api2/extjs/nodes') {
+        return res;
+      }
+      return res.clone().json().then(function (body) {
+        if (!body || !Array.isArray(body.data)) {
+          return res;
+        }
+        body.data.forEach(function (node) {
+          if (node && !node.level) {
+            node.level = 'NoMoreNagging';
+          }
+        });
+        var headers = new Headers(res.headers);
+        headers.delete('content-length');
+        return new Response(JSON.stringify(body), {
+          status: res.status,
+          statusText: res.statusText,
+          headers: headers
+        });
+      }, function () {
+        return res;
+      });
+    });
+  };
+})();
+</script>

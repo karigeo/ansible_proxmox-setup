@@ -65,9 +65,17 @@ pve_setup_repo_test: false
 # Enable the Ceph repositories (only the ones of the enabled repo switches above).
 pve_setup_ceph_repo: false
 pve_setup_ceph_release: ceph-tentacle
-# Patch the "No valid subscription" dialog out of the Web UI (re-applied by an
-# apt hook after every proxmox-widget-toolkit update).
+# Patch the "No valid subscription" dialog out of the desktop and mobile Web UI
+# (re-applied by an apt hook after every package update). false restores the
+# original files by reinstalling proxmox-widget-toolkit and pve-yew-mobile-gui.
 pve_setup_remove_subscription_nag: true
+
+# [ HA services ]###############################################################
+# pve-ha-crm and pve-ha-lrm are only needed for High Availability. Clusters
+# without HA do not need them, and they write status to /etc/pve constantly.
+# false (default) disables and stops them; the role fails if HA resources are
+# configured. Set true on ALL nodes before using HA. corosync is not touched.
+pve_setup_ha_services_enabled: false
 
 # [ Final reboot ]##############################################################
 # Reboot at the end of the role (after a ZFS snapshot of the root dataset).

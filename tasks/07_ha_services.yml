@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT-0
+---
+- name: Check for configured HA resources
+  ansible.builtin.stat:
+    path: /etc/pve/ha/resources.cfg
+  register: pve_setup_ha_resources_stat
+  when: not pve_setup_ha_services_enabled | bool
+
+- name: Read the HA resources
+  ansible.builtin.slurp:
+    src: /etc/pve/ha/resources.cfg
+  register: pve_setup_ha_resources
+  when:
+    - not pve_setup_ha_services_enabled | bool
+    - pve_setup_ha_resources_stat.stat.exists
+
+- name: Assert that no HA resources are configured
+  ansible.builtin.assert:
+    that: >-
+      (pve_setup_ha_resources.content | b64decode).splitlines()
+      | map('trim') | reject('match', '^(#|$)') | list | length == 0
+    fail_msg: >-
+      HA resources are configured in /etc/pve/ha/resources.cfg. Set
+      pve_setup_ha_services_enabled: true or remove the resources with ha-manager.
+    quiet: true
+  when:
+    - not pve_setup_ha_services_enabled | bool
+    - pve_setup_ha_resources_stat.stat.exists
+
+- name: Enable or disable the HA services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: "{{ pve_setup_ha_services_enabled | bool }}"
+    state: "{{ 'started' if pve_setup_ha_services_enabled | bool else 'stopped' }}"
+  loop: "{{ ['pve-ha-crm', 'pve-ha-lrm'] if pve_setup_ha_services_enabled | bool else ['pve-ha-lrm', 'pve-ha-crm'] }}"

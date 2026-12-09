@@ -125,8 +125,16 @@ argument_specs:
       pve_setup_remove_subscription_nag:
         type: bool
         description:
-          - Install an apt hook that removes the subscription dialog from the Web UI. When false the hook is removed.
+          - Remove the subscription dialog from the desktop and mobile Web UI with a script that an apt hook re-runs after every dpkg run.
+          - When false the hook, script and snippet are removed and the original files are restored by reinstalling the packages.
         default: true
+      pve_setup_ha_services_enabled:
+        type: bool
+        description:
+          - Enable and start C(pve-ha-crm) and C(pve-ha-lrm). They are only needed for High Availability.
+          - When false they are disabled and stopped, and the role fails if HA resources are configured. C(corosync) is not touched.
+          - Set true on all nodes before using HA.
+        default: false
       pve_setup_final_reboot:
         type: bool
         description:
