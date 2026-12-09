@@ -1,2 +1,11 @@
+# SPDX-License-Identifier: MIT-0
 ---
-root_pool_dataset_path: "{{ root_pool_name }}/ROOT/{{ root_dataset_name }}"
+# Internal constants, not meant to be overridden.
+
+# Official Proxmox archive keyring for Debian 13 (Trixie)
+pve_setup_keyring_url: https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg
+pve_setup_keyring_sha256: 136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45
+pve_setup_keyring_path: /usr/share/keyrings/proxmox-archive-keyring.gpg
+
+# Repository file used only while installing; removed in 06_post_install.yml
+pve_setup_install_repo_path: /etc/apt/sources.list.d/pve-install-repo.sources

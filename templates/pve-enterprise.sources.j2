@@ -1,6 +1,7 @@
-## /etc/apt/sources.list.d/pve-enterprise.sources
-{% if post_install_disable_erepo %}# {% endif %}Types: deb
-{% if post_install_disable_erepo %}# {% endif %}URIs: https://enterprise.proxmox.com/debian/pve
-{% if post_install_disable_erepo %}# {% endif %}Suites: {{ distro_release }}
-{% if post_install_disable_erepo %}# {% endif %}Components: pve-enterprise
-{% if post_install_disable_erepo %}# {% endif %}Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
+# {{ ansible_managed }}
+Types: deb
+URIs: https://enterprise.proxmox.com/debian/pve
+Suites: {{ ansible_facts['distribution_release'] }}
+Components: pve-enterprise
+Enabled: {{ 'yes' if pve_setup_repo_enterprise else 'no' }}
+Signed-By: {{ pve_setup_keyring_path }}

@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: MIT-0
+---
+- name: Preseed postfix
+  ansible.builtin.debconf:
+    name: postfix
+    question: "{{ item.question }}"
+    vtype: "{{ item.vtype }}"
+    value: "{{ item.value }}"
+  loop:
+    - question: postfix/main_mailer_type
+      vtype: select
+      value: "{{ pve_setup_postfix_mailer_type }}"
+    - question: postfix/mailname
+      vtype: string
+      value: "{{ ansible_facts['fqdn'] }}"
+    - question: postfix/relayhost
+      vtype: string
+      value: "{{ pve_setup_postfix_relayhost }}"
+  loop_control:
+    label: "{{ item.question }}"
+
+- name: Remove systemd-timesyncd
+  ansible.builtin.apt:
+    name: systemd-timesyncd
+    state: absent
+    purge: true
+
+- name: Install Proxmox VE packages
+  ansible.builtin.apt:
+    name:
+      - proxmox-ve
+      - postfix
+      - open-iscsi
+      - chrony
+    state: present
+
+- name: Gather package facts
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Assert that the Proxmox VE kernel is still running
+  ansible.builtin.assert:
+    that: ansible_facts['kernel'].endswith('-pve')
+    fail_msg: Refusing to remove the Debian kernels, the running kernel is not a Proxmox VE (-pve) kernel.
+    quiet: true
+
+- name: Remove the Debian kernels
+  ansible.builtin.apt:
+    name: "{{ ansible_facts['packages'].keys() | select('match', '^linux-image-') | reject('search', 'pve') | list }}"
+    state: absent
+    purge: true
+  when: ansible_facts['packages'].keys() | select('match', '^linux-image-') | reject('search', 'pve') | list | length > 0
+
+- name: Remove Debian zfs-dkms and kernel headers
+  when: pve_setup_remove_zfs_dkms | bool
+  block:
+    - name: Purge zfs-dkms and the Debian kernel headers
+      ansible.builtin.apt:
+        name: >-
+          {{ (ansible_facts['packages'].keys() | select('match', '^linux-headers-') | reject('search', 'pve') | list)
+          + (['zfs-dkms'] if 'zfs-dkms' in ansible_facts['packages'] else []) }}
+        state: absent
+        purge: true
+      when: >-
+        (ansible_facts['packages'].keys() | select('match', '^linux-headers-') | reject('search', 'pve') | list | length > 0)
+        or 'zfs-dkms' in ansible_facts['packages']
+
+    - name: Remove the DKMS configuration for ZFS
+      ansible.builtin.file:
+        path: /etc/dkms/zfs.conf
+        state: absent
+
+- name: Remove unused packages
+  ansible.builtin.apt:
+    autoremove: true

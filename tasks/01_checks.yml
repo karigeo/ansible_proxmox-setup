@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT-0
+---
+- name: Assert Debian 13 (Trixie)
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Debian'
+      - ansible_facts['distribution_release'] == 'trixie'
+    fail_msg: >-
+      This role supports Proxmox VE 9 on Debian 13 (Trixie) only,
+      found {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_release'] }}.
+    quiet: true
+
+- name: Get filesystem type and source of /
+  ansible.builtin.command: findmnt -no FSTYPE,SOURCE /
+  register: pve_setup_findmnt
+  changed_when: false
+
+- name: Assert that / is on ZFS
+  ansible.builtin.assert:
+    that:
+      - pve_setup_findmnt.stdout.split() | length == 2
+      - pve_setup_findmnt.stdout.split()[0] == 'zfs'
+    fail_msg: "/ must be a ZFS dataset (set up by ansible-zfs_on_root), findmnt reports: {{ pve_setup_findmnt.stdout }}"
+    quiet: true
+
+- name: Remember the root dataset
+  ansible.builtin.set_fact:
+    pve_setup_root_dataset: "{{ pve_setup_findmnt.stdout.split()[1] }}"
+
+- name: Get the IP addresses of the host name
+  ansible.builtin.command: hostname --ip-address
+  register: pve_setup_host_ips
+  changed_when: false
+
+- name: Assert that the host name resolves to a non-loopback address
+  ansible.builtin.assert:
+    that:
+      - >-
+        pve_setup_host_ips.stdout.split()
+        | reject('match', '^127\.')
+        | reject('equalto', '::1')
+        | list | length > 0
+    fail_msg: >-
+      The host name does not resolve to a non-loopback address (hostname --ip-address: "{{ pve_setup_host_ips.stdout }}").
+      Proxmox VE needs a static IP for its host name in /etc/hosts.
+    quiet: true

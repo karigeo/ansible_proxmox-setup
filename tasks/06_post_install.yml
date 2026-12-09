@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT-0
+---
+- name: Remove the Proxmox VE installation repository
+  ansible.builtin.file:
+    path: "{{ pve_setup_install_repo_path }}"
+    state: absent
+
+- name: Write the Proxmox VE repository files
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/apt/sources.list.d/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - pve-enterprise.sources
+    - proxmox.sources
+    - ceph.sources
+
+- name: Update apt cache and upgrade the system
+  ansible.builtin.apt:
+    update_cache: true
+    upgrade: dist
+
+- name: Remove the subscription nag
+  when: pve_setup_remove_subscription_nag | bool
+  block:
+    - name: Install the apt hook that removes the subscription nag
+      ansible.builtin.copy:
+        content: >
+          DPkg::Post-Invoke { "if [ -s /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js ]
+          && ! grep -q -F 'NoMoreNagging' /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js;
+          then echo 'Removing subscription nag from UI...';
+          sed -i '/data\.status/{s/\!//;s/active/NoMoreNagging/}' /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js;
+          fi" };
+        dest: /etc/apt/apt.conf.d/no-nag-script
+        owner: root
+        group: root
+        mode: '0644'
+      register: pve_setup_nag_hook
+
+    - name: Check whether the Web UI is already patched
+      ansible.builtin.command: grep -q NoMoreNagging /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js
+      register: pve_setup_nag_patched
+      changed_when: false
+      failed_when: pve_setup_nag_patched.rc > 1
+
+    # The hook patches proxmoxlib.js whenever dpkg runs, so reinstalling the
+    # package applies it. The apt module has no reinstall option.
+    - name: Reinstall proxmox-widget-toolkit to apply the hook  # noqa: command-instead-of-module
+      ansible.builtin.command: apt-get install --reinstall -y proxmox-widget-toolkit
+      changed_when: true
+      when: pve_setup_nag_hook is changed or pve_setup_nag_patched.rc != 0
+
+- name: Remove the subscription nag hook
+  ansible.builtin.file:
+    path: /etc/apt/apt.conf.d/no-nag-script
+    state: absent
+  when: not pve_setup_remove_subscription_nag | bool

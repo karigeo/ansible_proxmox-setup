@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT-0
+---
+- name: Check for the Proxmox archive keyring
+  ansible.builtin.stat:
+    path: "{{ pve_setup_keyring_path }}"
+  register: pve_setup_keyring
+
+# Once proxmox-ve is installed, the proxmox-archive-keyring package owns this
+# file and may replace it, so it is only downloaded when missing.
+- name: Download the Proxmox archive keyring
+  ansible.builtin.get_url:
+    url: "{{ pve_setup_keyring_url }}"
+    dest: "{{ pve_setup_keyring_path }}"
+    checksum: "sha256:{{ pve_setup_keyring_sha256 }}"
+    owner: root
+    group: root
+    mode: '0644'
+  when: not pve_setup_keyring.stat.exists
+
+- name: Gather package facts
+  ansible.builtin.package_facts:
+    manager: apt
+
+# After the installation proxmox.sources (06_post_install.yml) provides the
+# repository, so the installation repository is not written again.
+- name: Add the Proxmox VE installation repository
+  ansible.builtin.template:
+    src: pve-install-repo.sources.j2
+    dest: "{{ pve_setup_install_repo_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+  when: "'proxmox-ve' not in ansible_facts['packages']"
+
+- name: Update apt cache and fully upgrade the system
+  ansible.builtin.apt:
+    update_cache: true
+    upgrade: full
+
+- name: Add extra kernel command line tokens to ZFSBootMenu
+  when: pve_setup_kernel_cmdline_extra | trim | length > 0
+  block:
+    - name: Read the ZFSBootMenu command line of the root dataset
+      ansible.builtin.command: zfs get -H -o value org.zfsbootmenu:commandline {{ pve_setup_root_dataset }}
+      register: pve_setup_zbm_cmdline
+      changed_when: false
+
+    - name: Calculate the new command line
+      ansible.builtin.set_fact:
+        pve_setup_zbm_cmdline_current: "{{ [] if pve_setup_zbm_cmdline.stdout | trim == '-' else pve_setup_zbm_cmdline.stdout.split() }}"
+        pve_setup_zbm_cmdline_new: >-
+          {{ ([] if pve_setup_zbm_cmdline.stdout | trim == '-' else pve_setup_zbm_cmdline.stdout.split())
+          + (pve_setup_kernel_cmdline_extra.split()
+          | reject('in', [] if pve_setup_zbm_cmdline.stdout | trim == '-' else pve_setup_zbm_cmdline.stdout.split())
+          | unique | list) }}
+
+    - name: Set the ZFSBootMenu command line of the root dataset
+      ansible.builtin.command:
+        argv:
+          - zfs
+          - set
+          - "org.zfsbootmenu:commandline={{ pve_setup_zbm_cmdline_new | join(' ') }}"
+          - "{{ pve_setup_root_dataset }}"
+      changed_when: true
+      when: pve_setup_zbm_cmdline_new | length != pve_setup_zbm_cmdline_current | length
+
+- name: Install the Proxmox VE kernel
+  ansible.builtin.apt:
+    name: proxmox-default-kernel
+    state: present
+
+- name: Reboot into the Proxmox VE kernel
+  ansible.builtin.reboot:
+    reboot_timeout: 900
+  when: not ansible_facts['kernel'].endswith('-pve')
+
+- name: Refresh facts after the reboot
+  ansible.builtin.setup:
+    gather_subset:
+      - min
+
+- name: Assert that the Proxmox VE kernel is running
+  ansible.builtin.assert:
+    that: ansible_facts['kernel'].endswith('-pve')
+    fail_msg: >-
+      The running kernel is {{ ansible_facts['kernel'] }}, not a Proxmox VE (-pve) kernel.
+      The Debian kernels are not removed. Check the ZFSBootMenu boot menu, the kernel command line
+      (pve_setup_kernel_cmdline_extra) and the console.
+    quiet: true

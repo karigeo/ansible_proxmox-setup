@@ -1,0 +1,93 @@
+# Ansible role: Proxmox VE 9 on Debian 13 (ZFS on root)
+
+Installs Proxmox VE 9 on a Debian 13 (Trixie) host that was prepared by [ansible-zfs_on_root](https://github.com/karigeo/ansible-zfs_on_root), following the official guide [Install Proxmox VE on Debian 13 Trixie](https://pve.proxmox.com/wiki/Install_Proxmox_VE_on_Debian_13_Trixie).
+
+On top of the plain package installation the role switches to the Proxmox kernel safely (ZFSBootMenu boots the kernels), removes the Debian kernels and `zfs-dkms`, writes `/etc/pve/storage.cfg`, and can configure pveproxy access, the apt repositories and the subscription nag.
+
+## Requirements
+
+- ansible-core >= 2.18, run with fact gathering enabled.
+- Target: Debian 13 (Trixie) with ZFS root, as created by [ansible-zfs_on_root](https://github.com/karigeo/ansible-zfs_on_root). The role checks this and stops otherwise (Debian Trixie, `/` on ZFS, host name resolving to a non-loopback address in `/etc/hosts`).
+- `pve_setup_storage_config` has to match the datasets and pools that the base role created (`rpool/data`, `/var/lib/vz`, optional LVM thin pool `pve/data`).
+- Network access to `download.proxmox.com` and `enterprise.proxmox.com`.
+
+## What the role does
+
+1. **Checks** (`01_checks.yml`): Debian Trixie, `/` is ZFS (the dataset is remembered as root dataset), the host name resolves to a non-loopback IP.
+2. **Kernel** (`02_install_kernel.yml`): downloads the Proxmox archive keyring (sha256 verified), adds the installation repository, upgrades the system, optionally adds `pve_setup_kernel_cmdline_extra` to the ZFSBootMenu property `org.zfsbootmenu:commandline` of the root dataset, installs `proxmox-default-kernel`, reboots if the running kernel is not a `-pve` kernel and asserts that the Proxmox kernel is running.
+3. **Install** (`03_install_pve.yml`): preseeds postfix, purges `systemd-timesyncd`, installs `proxmox-ve postfix open-iscsi chrony`, removes the Debian `linux-image-*` packages (only after the Proxmox kernel was verified), purges `zfs-dkms`, the Debian kernel headers and `/etc/dkms/zfs.conf` (`pve_setup_remove_zfs_dkms`) and runs `apt autoremove`.
+4. **storage.cfg** (`04_storage.yml`, `pve_setup_storage_manage`): one managed block per entry of `pve_setup_storage_config`.
+5. **pveproxy** (`05_pveproxy.yml`, `pve_setup_pveproxy_manage`): writes `/etc/default/pveproxy` and restarts pveproxy.
+6. **Post install** (`06_post_install.yml`, `pve_setup_post_install`): removes the installation repository, writes `pve-enterprise.sources`, `proxmox.sources` and `ceph.sources` (disabled stanzas use `Enabled: no`), runs `apt dist-upgrade`, installs or removes the subscription nag hook.
+7. **Final** (`07_final.yml`): runs handlers, takes the ZFS snapshot `<root dataset>@pve_setup-<date>`, asks for confirmation (`pve_setup_confirm_reboot`) and reboots (`pve_setup_final_reboot`).
+
+## Role variables
+
+Defaults are in `defaults/main.yml`, the specification in `meta/argument_specs.yml`.
+
+| Variable | Default | Description |
+|---|---|---|
+| `pve_setup_kernel_cmdline_extra` | `""` | Extra kernel command line tokens, e.g. `nomodeset i915.modeset=0`. Missing tokens are appended to `org.zfsbootmenu:commandline` of the root dataset, existing tokens are kept. |
+| `pve_setup_remove_zfs_dkms` | `true` | Purge Debian `zfs-dkms`, Debian kernel headers and `/etc/dkms/zfs.conf`. |
+| `pve_setup_postfix_mailer_type` | `"Local only"` | `Local only`, `Satellite system`, `Internet Site` or `No configuration`. |
+| `pve_setup_postfix_relayhost` | `""` | Relay host, e.g. `[smtp.example.com]:587`. |
+| `pve_setup_storage_manage` | `true` | Write `/etc/pve/storage.cfg`. |
+| `pve_setup_storage_config` | `local` (dir), `local-zfs` (zfspool `rpool/data`) | List of storages, every key besides `name` and `type` is written as `key value`. Example for the LVM thin pool is in `defaults/main.yml`. |
+| `pve_setup_pveproxy_manage` | `false` | Manage `/etc/default/pveproxy`. |
+| `pve_setup_pveproxy_allow_from` | `"all"` | `ALLOW_FROM`. |
+| `pve_setup_pveproxy_deny_from` | `""` | `DENY_FROM`. |
+| `pve_setup_pveproxy_policy` | `"allow"` | `POLICY` (`allow` or `deny`). |
+| `pve_setup_post_install` | `true` | Run the post install steps. |
+| `pve_setup_repo_enterprise` | `false` | Enable the pve-enterprise repository. |
+| `pve_setup_repo_no_subscription` | `true` | Enable the pve-no-subscription repository. |
+| `pve_setup_repo_test` | `false` | Enable the pve-test repository. |
+| `pve_setup_ceph_repo` | `false` | Enable the Ceph repositories matching the repository switches above. |
+| `pve_setup_ceph_release` | `ceph-tentacle` | Ceph release in the repository URLs. |
+| `pve_setup_remove_subscription_nag` | `true` | Install the apt hook that removes the subscription dialog from the Web UI (removed again when `false`; an already patched file stays patched until `proxmox-widget-toolkit` is reinstalled). |
+| `pve_setup_final_reboot` | `true` | Reboot at the end. |
+| `pve_setup_confirm_reboot` | `true` | Ask for ENTER before the final reboot, `false` for unattended runs. |
+
+## Migration from the old variable names
+
+This is a breaking change. Positive switches replace the old negated ones.
+
+| Old | New |
+|---|---|
+| `debug` | removed (use `-v`) |
+| `distro_release` | removed (taken from facts, Trixie only) |
+| `define_storage_locations` | `pve_setup_storage_manage` |
+| `storage_config` | `pve_setup_storage_config` |
+| `config_pveproxy_access` | `pve_setup_pveproxy_manage` |
+| `pveproxy_access.allow` / `.deny` / `.policy` | `pve_setup_pveproxy_allow_from` / `_deny_from` / `_policy` |
+| `skip_post_install_config` | `pve_setup_post_install` (inverted) |
+| `post_install_correct_sources` | removed (always done) |
+| `post_install_disable_erepo` | `pve_setup_repo_enterprise` (inverted) |
+| `post_install_enable_nsrepo` | `pve_setup_repo_no_subscription` |
+| `post_install_disable_subnag` | `pve_setup_remove_subscription_nag` (inverted) |
+| `post_install_disable_pvetestrepo` | `pve_setup_repo_test` (inverted) |
+| `post_install_disable_ceph` | `pve_setup_ceph_repo` (inverted) |
+| `root_pool_name` / `root_dataset_name` | removed (detected from `findmnt`) |
+
+## Example playbook
+
+```yaml
+- hosts: pve
+  roles:
+    - role: ansible_proxmox-setup
+      vars:
+        pve_setup_kernel_cmdline_extra: "nomodeset i915.modeset=0"
+        pve_setup_pveproxy_manage: true
+        pve_setup_pveproxy_allow_from: "192.168.1.0/24"
+        pve_setup_pveproxy_policy: deny
+        pve_setup_confirm_reboot: false
+```
+
+## Rerun behaviour
+
+The role is safe to run again. The keyring is only downloaded if missing, the installation repository is only written while `proxmox-ve` is not installed, the reboot into the Proxmox kernel only happens if a non-`-pve` kernel is running, and package, file, storage and kernel command line tasks only change what differs. Each run takes a new ZFS snapshot `@pve_setup-<date>` and reboots at the end; set `pve_setup_final_reboot: false` to skip the reboot on reruns.
+
+## Notes
+
+- `/etc/pve` is the Proxmox cluster file system (FUSE): `storage.cfg` is written without backup files.
+- `/etc/network/interfaces` (e.g. `vmbr0`) is not touched; the base role configures bridges.
+- After the final reboot the Web UI is at `https://<host>:8006` (user `root`, realm Linux PAM).

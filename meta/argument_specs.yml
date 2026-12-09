@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: MIT-0
+---
+argument_specs:
+  main:
+    short_description: Install Proxmox VE 9 on a Debian 13 ZFS-on-root host
+    description:
+      - Installs Proxmox VE 9 on top of a Debian 13 (Trixie) system prepared by ansible-zfs_on_root,
+        following the official wiki "Install Proxmox VE on Debian 13 Trixie".
+      - Reboots into the Proxmox kernel, removes the Debian kernels, writes C(/etc/pve/storage.cfg)
+        entries, optionally configures pveproxy, apt repositories and the subscription nag, and reboots
+        once more after taking a ZFS snapshot of the root dataset.
+    options:
+      pve_setup_kernel_cmdline_extra:
+        type: str
+        description:
+          - "Extra kernel command line tokens, e.g. C(nomodeset i915.modeset=0). Missing tokens are appended
+            to the ZFSBootMenu property C(org.zfsbootmenu:commandline) of the root dataset."
+        default: ""
+      pve_setup_remove_zfs_dkms:
+        type: bool
+        description:
+          - Purge Debian C(zfs-dkms), the Debian kernel headers and C(/etc/dkms/zfs.conf) after booting the Proxmox kernel.
+        default: true
+      pve_setup_postfix_mailer_type:
+        type: str
+        description:
+          - Postfix main mailer type, preseeded into debconf.
+        choices:
+          - Local only
+          - Satellite system
+          - Internet Site
+          - No configuration
+        default: Local only
+      pve_setup_postfix_relayhost:
+        type: str
+        description:
+          - Postfix relay host (smarthost), e.g. C([smtp.example.com]:587). Empty for none.
+        default: ""
+      pve_setup_storage_manage:
+        type: bool
+        description:
+          - Write the entries of I(pve_setup_storage_config) into C(/etc/pve/storage.cfg).
+        default: true
+      pve_setup_storage_config:
+        type: list
+        elements: dict
+        description:
+          - "Storages for C(/etc/pve/storage.cfg). Every key besides I(name) and I(type) is written as
+            C(key value) line."
+        default:
+          - name: local
+            type: dir
+            path: /var/lib/vz
+            content: iso,vztmpl,backup
+            shared: 0
+          - name: local-zfs
+            type: zfspool
+            pool: rpool/data
+            content: images,rootdir
+            sparse: 1
+        options:
+          name:
+            type: str
+            required: true
+            description:
+              - Storage ID.
+          type:
+            type: str
+            required: true
+            description:
+              - Storage type, e.g. C(dir), C(zfspool), C(lvmthin).
+      pve_setup_pveproxy_manage:
+        type: bool
+        description:
+          - Manage C(/etc/default/pveproxy) and restart pveproxy on changes.
+        default: false
+      pve_setup_pveproxy_allow_from:
+        type: str
+        description:
+          - Value of C(ALLOW_FROM), comma separated IPs, ranges or CIDRs, or C(all).
+        default: all
+      pve_setup_pveproxy_deny_from:
+        type: str
+        description:
+          - Value of C(DENY_FROM), same syntax as I(pve_setup_pveproxy_allow_from).
+        default: ""
+      pve_setup_pveproxy_policy:
+        type: str
+        description:
+          - Value of C(POLICY), which list wins if an address matches neither or both.
+        choices:
+          - allow
+          - deny
+        default: allow
+      pve_setup_post_install:
+        type: bool
+        description:
+          - Write the final repository files, remove the installation repository and upgrade the system.
+        default: true
+      pve_setup_repo_enterprise:
+        type: bool
+        description:
+          - Enable the pve-enterprise repository (needs a subscription).
+        default: false
+      pve_setup_repo_no_subscription:
+        type: bool
+        description:
+          - Enable the pve-no-subscription repository.
+        default: true
+      pve_setup_repo_test:
+        type: bool
+        description:
+          - Enable the pve-test repository.
+        default: false
+      pve_setup_ceph_repo:
+        type: bool
+        description:
+          - Enable the Ceph repositories matching the enabled repository switches.
+        default: false
+      pve_setup_ceph_release:
+        type: str
+        description:
+          - Ceph release name used in the repository URLs, e.g. C(ceph-tentacle) or C(ceph-squid).
+        default: ceph-tentacle
+      pve_setup_remove_subscription_nag:
+        type: bool
+        description:
+          - Install an apt hook that removes the subscription dialog from the Web UI. When false the hook is removed.
+        default: true
+      pve_setup_final_reboot:
+        type: bool
+        description:
+          - Reboot at the end of the role.
+        default: true
+      pve_setup_confirm_reboot:
+        type: bool
+        description:
+          - Ask for confirmation before the final reboot. Set false for unattended runs.
+        default: true

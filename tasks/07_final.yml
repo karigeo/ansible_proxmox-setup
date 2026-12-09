@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT-0
+---
+- name: Run pending handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Get a timestamp for the snapshot
+  ansible.builtin.command: date +%Y%m%d-%H%M%S
+  register: pve_setup_timestamp
+  changed_when: false
+
+- name: Snapshot the root dataset
+  ansible.builtin.command: zfs snapshot {{ pve_setup_root_dataset }}@pve_setup-{{ pve_setup_timestamp.stdout }}
+  changed_when: true
+
+- name: Reboot the host
+  when: pve_setup_final_reboot | bool
+  block:
+    - name: Ask for confirmation to reboot
+      ansible.builtin.pause:
+        prompt: |
+
+          ##########################################################
+          # {{ inventory_hostname }} will be rebooted.
+          ##########################################################
+
+          * ZFS snapshot "{{ pve_setup_root_dataset }}@pve_setup-{{ pve_setup_timestamp.stdout }}" was created.
+          * After the reboot the Proxmox VE Web UI is available at
+            https://{{ ansible_host | default(inventory_hostname) }}:8006
+            (login as root, realm "Linux PAM standard authentication").
+          * If dropbear is enabled in ansible-zfs_on_root, ZFSBootMenu can be reached with
+            ssh -i ~/.ssh/<private_key> -p 222 root@{{ ansible_host | default(inventory_hostname) }}
+
+          Press ENTER to reboot {{ inventory_hostname }}
+      when: pve_setup_confirm_reboot | bool
+
+    - name: Reboot, this can take a few minutes
+      ansible.builtin.reboot:
+        pre_reboot_delay: 5
+        reboot_timeout: 3600

@@ -1,12 +1,14 @@
-## /etc/apt/sources.list.d/proxmox.sources
-{% if not post_install_enable_nsrepo %}# {% endif %}Types: deb
-{% if not post_install_enable_nsrepo %}# {% endif %}URIs: http://download.proxmox.com/debian/pve
-{% if not post_install_enable_nsrepo %}# {% endif %}Suites: {{ distro_release }}
-{% if not post_install_enable_nsrepo %}# {% endif %}Components: pve-no-subscription
-{% if not post_install_enable_nsrepo %}# {% endif %}Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
+# {{ ansible_managed }}
+Types: deb
+URIs: http://download.proxmox.com/debian/pve
+Suites: {{ ansible_facts['distribution_release'] }}
+Components: pve-no-subscription
+Enabled: {{ 'yes' if pve_setup_repo_no_subscription else 'no' }}
+Signed-By: {{ pve_setup_keyring_path }}
 
-{% if post_install_disable_pvetestrepo %}# {% endif %}Types: deb
-{% if post_install_disable_pvetestrepo %}# {% endif %}URIs: http://download.proxmox.com/debian/pve
-{% if post_install_disable_pvetestrepo %}# {% endif %}Suites: {{ distro_release }}
-{% if post_install_disable_pvetestrepo %}# {% endif %}Components: pve-test
-{% if post_install_disable_pvetestrepo %}# {% endif %}Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
+Types: deb
+URIs: http://download.proxmox.com/debian/pve
+Suites: {{ ansible_facts['distribution_release'] }}
+Components: pve-test
+Enabled: {{ 'yes' if pve_setup_repo_test else 'no' }}
+Signed-By: {{ pve_setup_keyring_path }}

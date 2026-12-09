@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT-0
+---
+galaxy_info:
+  role_name: proxmox_setup
+  author: karigeo
+  description: Install Proxmox VE 9 on a Debian 13 (Trixie) ZFS-on-root host prepared by ansible-zfs_on_root
+  license: MIT-0
+  min_ansible_version: "2.18"
+  platforms:
+    - name: Debian
+      versions:
+        - trixie
+  galaxy_tags:
+    - proxmox
+    - zfs
+
+dependencies: []

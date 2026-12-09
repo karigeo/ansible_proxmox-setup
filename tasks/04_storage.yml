@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT-0
+---
+# /etc/pve is a FUSE mount (pmxcfs): no backup files (they would be replicated
+# cluster-wide) and no chmod/chown.
+- name: Populate storage.cfg  # noqa: risky-file-permissions
+  ansible.builtin.blockinfile:
+    path: /etc/pve/storage.cfg
+    create: true
+    block: "{{ lookup('ansible.builtin.template', 'storage.cfg.j2') }}"
+    marker: "# {mark} ANSIBLE MANAGED BLOCK FOR {{ item.name }}"
+    insertafter: EOF
+    prepend_newline: true
+    append_newline: true
+    state: present
+  loop: "{{ pve_setup_storage_config }}"
+  loop_control:
+    label: "{{ item.name }}"

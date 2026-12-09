@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT-0
+---
+- name: Configure pveproxy access control
+  ansible.builtin.template:
+    src: pveproxy.default.j2
+    dest: /etc/default/pveproxy
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart pveproxy
