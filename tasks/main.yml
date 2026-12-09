@@ -1,29 +1,36 @@
 ---
-- name: Add Proxmox VE repository to apt sources for installation
-  ansible.builtin.template:
-    src: proxmox-install.sources.j2
-    dest: "/etc/apt/sources.list.d/proxmox.sources"
-    owner: root
-    group: root
-    mode: "0o644"
+# - name: Add Proxmox VE repository to apt sources for installation
+#   ansible.builtin.template:
+#     src: proxmox-install.sources.j2
+#     dest: "/etc/apt/sources.list.d/proxmox.sources"
+#     owner: root
+#     group: root
+#     mode: "0o644"
 
-- name: Add Proxmox repo key
-  ansible.builtin.shell:
-    cmd: |
-      curl -s https://enterprise.proxmox.com/debian/proxmox-archive-keyring-{{ distro_release }}.gpg | gpg -o /usr/share/keyrings/proxmox-archive-keyring.gpg --dearmor
-  register: cmd_output
-  changed_when: cmd_output.rc == 0
+# - name: Add Proxmox repo key
+#   ansible.builtin.shell:
+#     cmd: |
+#       curl -s https://enterprise.proxmox.com/debian/proxmox-archive-keyring-{{ distro_release }}.gpg | gpg -o /usr/share/keyrings/proxmox-archive-keyring.gpg --dearmor
+#   register: cmd_output
+#   changed_when: cmd_output.rc == 0
 
-- name: Update apt and fully upgrade system
-  ansible.builtin.apt:
-    upgrade: full
-    autoclean: true
-    autoremove: true
-    update_cache: true
+# - name: Update apt and fully upgrade system
+#   ansible.builtin.apt:
+#     upgrade: full
+#     autoclean: true
+#     autoremove: true
+#     update_cache: true
 
-- name: Install Proxmox VE Kernel
-  ansible.builtin.apt:
-    name: proxmox-default-kernel
+# - name: Install Proxmox VE Kernel
+#   ansible.builtin.apt:
+#     name: proxmox-default-kernel
+
+###################
+# Possible Feature to add:
+# Modify Kernel commandline for custom parameters. Background:
+# After installing proxmox kernel 6.14 or 6.17 my system wouldn't boot anymore, probably due to changed i915 driver.
+# Adding "nomodeset i915.modeset=0" to the commandline fixed it.
+###################
 
 - name: Reboot system
   ansible.builtin.reboot:

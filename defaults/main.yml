@@ -9,6 +9,7 @@ storage_config:
     content: iso,vztmpl,backup
     shared: 0
 
+config_pveproxy_access: false
 pveproxy_access:
   allow: "all"
   deny: ""
