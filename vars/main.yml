@@ -47,3 +47,16 @@ pve_setup_truenas_key_sha256: ffb3517cd7de0afc26e00aeafb8e007f493f2622b7f3d6444d
 pve_setup_truenas_keyring_path: /etc/apt/keyrings/truenas-proxmox-plugin.gpg
 pve_setup_truenas_sources_path: /etc/apt/sources.list.d/truenas-proxmox-plugin.sources
 pve_setup_truenas_nvme_modules_path: /etc/modules-load.d/truenas-nvme-tcp.conf
+
+# Storages of type truenasplugin in pve_setup_storage_config (01_checks.yml, 05_storage.yml)
+pve_setup_truenas_storages: "{{ pve_setup_storage_config | selectattr('type', 'eq', 'truenasplugin') | list }}"
+# Names of those storages without a tn_api_key
+pve_setup_truenas_storages_without_key: >-
+  {{ (pve_setup_truenas_storages | rejectattr('tn_api_key', 'defined') | map(attribute='name') | list)
+     + (pve_setup_truenas_storages | selectattr('tn_api_key', 'defined') | rejectattr('tn_api_key') | map(attribute='name') | list) }}
+# Keys that hold secrets, and the storages without them (for checks whose failure output shows the item)
+pve_setup_truenas_secret_keys: [tn_api_key, tn_chap_password, tn_nvme_dhchap_secret, tn_nvme_dhchap_ctrl_secret]
+pve_setup_truenas_storages_public: >-
+  {{ pve_setup_truenas_storages | map('ansible.builtin.dict2items')
+     | map('rejectattr', 'key', 'in', pve_setup_truenas_secret_keys) | map('list')
+     | map('ansible.builtin.items2dict') | list }}

@@ -55,6 +55,8 @@ argument_specs:
         description:
           - "Storages for C(/etc/pve/storage.cfg). Every key besides I(name) and I(type) is written as
             C(key value) line."
+          - "Entries of type C(truenasplugin) need I(pve_setup_truenas_plugin) and are checked before anything
+            is installed; their blocks are written without log and diff output because they hold the API key."
         default:
           - name: local
             type: dir
@@ -76,7 +78,7 @@ argument_specs:
             type: str
             required: true
             description:
-              - Storage type, e.g. C(dir), C(zfspool), C(lvmthin).
+              - Storage type, e.g. C(dir), C(zfspool), C(lvmthin), C(truenasplugin).
       pve_setup_pveproxy_manage:
         type: bool
         description:

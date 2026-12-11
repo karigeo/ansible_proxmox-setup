@@ -12,6 +12,24 @@
     prepend_newline: true
     append_newline: true
     state: present
-  loop: "{{ pve_setup_storage_config }}"
+  loop: "{{ pve_setup_storage_config | rejectattr('type', 'eq', 'truenasplugin') | list }}"
   loop_control:
     label: "{{ item.name }}"
+
+# Same as above for the TrueNAS storages, whose blocks hold the API key (and
+# CHAP/DH-CHAP secrets): no log, no diff.
+- name: Populate storage.cfg with the TrueNAS storages  # noqa: risky-file-permissions
+  ansible.builtin.blockinfile:
+    path: /etc/pve/storage.cfg
+    create: true
+    block: "{{ lookup('ansible.builtin.template', 'storage.cfg.j2') }}"
+    marker: "# {mark} ANSIBLE MANAGED BLOCK FOR {{ item.name }}"
+    insertafter: EOF
+    prepend_newline: true
+    append_newline: true
+    state: present
+  loop: "{{ pve_setup_truenas_storages }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+  diff: false

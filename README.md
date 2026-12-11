@@ -100,6 +100,51 @@ With `pve_setup_truenas_plugin: true` the role installs the official [TrueNAS Pr
 
 The role prepares the host for both transports: `open-iscsi` and `multipath-tools` come as package dependencies, `nvme-cli` is installed, `nvme_tcp` is loaded now and at boot (`/etc/modules-load.d/truenas-nvme-tcp.conf`), and `/etc/nvme/hostnqn` is generated if missing.
 
+TrueNAS storages are entries of `pve_setup_storage_config` with `type: truenasplugin` and the keys of the plugin (all options: [Configuration](https://github.com/truenas/truenas-proxmox-plugin/blob/main/wiki/Configuration.md)):
+
+```yaml
+pve_setup_truenas_plugin: true
+pve_setup_storage_config:
+  - name: local
+    type: dir
+    path: /var/lib/vz
+    content: iso,vztmpl,backup
+    shared: 0
+  - name: local-zfs
+    type: zfspool
+    pool: rpool/data
+    content: images,rootdir
+    sparse: 1
+  - name: truenas-iscsi
+    type: truenasplugin
+    tn_api_host: 192.168.100.20
+    tn_api_key: "{{ vault_truenas_api_key }}"
+    tn_dataset: tank/proxmox
+    tn_target_iqn: iqn.2005-10.org.freenas.ctl:proxmox
+    tn_discovery_portal: 192.168.100.20:3260
+    content: images
+    shared: 1
+  - name: truenas-nvme
+    type: truenasplugin
+    tn_api_host: 192.168.100.20
+    tn_api_key: "{{ vault_truenas_api_key }}"
+    tn_transport_mode: nvme-tcp
+    tn_dataset: tank/proxmox-nvme
+    tn_subsystem_nqn: nqn.2005-10.org.freenas.ctl:proxmox-nvme
+    tn_discovery_portal: 192.168.100.20:4420
+    content: images
+    shared: 1
+```
+
+Before anything is installed the role checks every `truenasplugin` entry: `pve_setup_truenas_plugin` must be `true`, `tn_api_host`, `tn_api_key`, `tn_dataset` and `tn_discovery_portal` (`host:port`, IPv6 in brackets) must be set, `tn_transport_mode` is `iscsi` (default) or `nvme-tcp`, and `tn_target_iqn` (iSCSI) or `tn_subsystem_nqn` (NVMe/TCP) must be given. `tn_transport_mode` and `tn_subsystem_nqn` cannot be changed once the storage is in use.
+
+Notes:
+
+- The plugin keeps the API key (and CHAP/DH-CHAP secrets) in plain text in `/etc/pve/storage.cfg`, which is replicated to all cluster nodes. The role writes these blocks without log and diff output; keep the key in Ansible Vault.
+- `content: images` is for VM disks; for containers (`rootdir`) see the plugin's [LXC notes](https://github.com/truenas/truenas-proxmox-plugin/blob/main/wiki/LXC-Setup.md).
+- TrueNAS 25.10 or later. The TrueNAS side is not set up by the role: for iSCSI the iSCSI service, a target and a portal; for NVMe/TCP the NVMe-oF target service (the plugin creates the subsystem); and a user with an API key and the privileges listed in the plugin's [API permissions](https://github.com/truenas/truenas-proxmox-plugin/blob/main/wiki/API-Permissions.md). The plugin creates the zvols, extents and namespaces itself.
+- Removing an entry from `pve_setup_storage_config` does not remove it from `storage.cfg` (as for all storages): delete the block including its `ANSIBLE MANAGED BLOCK FOR <name>` markers by hand.
+
 ## Example playbook
 
 ```yaml

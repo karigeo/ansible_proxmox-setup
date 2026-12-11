@@ -44,3 +44,50 @@
       The host name does not resolve to a non-loopback address (hostname --ip-address: "{{ pve_setup_host_ips.stdout }}").
       Proxmox VE needs a static IP for its host name in /etc/hosts.
     quiet: true
+
+# Fail before the kernel reboot. tn_api_key and other secrets live in the same
+# entries: they must not show up in any output.
+- name: Check the TrueNAS storages
+  when:
+    - pve_setup_storage_manage | bool
+    - pve_setup_truenas_storages | length > 0
+  block:
+    - name: Assert that the TrueNAS plugin is enabled for truenasplugin storages
+      ansible.builtin.assert:
+        that: pve_setup_truenas_plugin | bool
+        fail_msg: >-
+          pve_setup_storage_config contains storages of type truenasplugin
+          ({{ pve_setup_truenas_storages | map(attribute='name') | join(', ') }}), set pve_setup_truenas_plugin: true.
+        quiet: true
+
+    - name: Assert that the TrueNAS storages have an API key
+      ansible.builtin.assert:
+        that: pve_setup_truenas_storages_without_key | length == 0
+        fail_msg: "TrueNAS storages without tn_api_key: {{ pve_setup_truenas_storages_without_key | join(', ') }}"
+        quiet: true
+
+    # Loops over the storages without their secrets, the failure output shows the item.
+    - name: Assert that the TrueNAS storages are complete
+      ansible.builtin.assert:
+        that:
+          - item.tn_api_host | default('') | string | length > 0
+          - item.tn_dataset | default('') | string | length > 0
+          - item.tn_dataset | string is not match('^/')
+          - item.tn_dataset | string is not search('/$')
+          - "'//' not in item.tn_dataset | string"
+          - item.tn_discovery_portal | default('') | string is match('^(\[[0-9A-Fa-f:.]+\]|[^\s:\[\]]+):[0-9]+$')
+          - item.tn_transport_mode | default('iscsi') in ['iscsi', 'nvme-tcp']
+          - >-
+            item.tn_transport_mode | default('iscsi') != 'iscsi'
+            or item.tn_target_iqn | default('') | string is match('^iqn\.')
+          - >-
+            item.tn_transport_mode | default('iscsi') != 'nvme-tcp'
+            or item.tn_subsystem_nqn | default('') | string is match('^nqn\.')
+        fail_msg: >-
+          TrueNAS storage '{{ item.name }}' needs tn_api_host, tn_dataset (no leading, trailing
+          or double /), tn_discovery_portal (host:port, IPv6 in brackets), tn_transport_mode iscsi (default)
+          or nvme-tcp, and tn_target_iqn (iqn....) for iscsi or tn_subsystem_nqn (nqn....) for nvme-tcp.
+        quiet: true
+      loop: "{{ pve_setup_truenas_storages_public }}"
+      loop_control:
+        label: "{{ item.name }}"

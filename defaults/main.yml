@@ -45,6 +45,28 @@ pve_setup_storage_manage: true
 #     thinpool: data
 #     vgname: pve
 #     content: rootdir,images
+# Storages on a TrueNAS need pve_setup_truenas_plugin: true and use the keys of
+# the plugin (see the README, section "TrueNAS storage"). Keep the API key in a
+# vault. Examples:
+#   - name: truenas-iscsi
+#     type: truenasplugin
+#     tn_api_host: 192.168.100.20
+#     tn_api_key: "{{ vault_truenas_api_key }}"
+#     tn_dataset: tank/proxmox
+#     tn_target_iqn: iqn.2005-10.org.freenas.ctl:proxmox
+#     tn_discovery_portal: 192.168.100.20:3260
+#     content: images
+#     shared: 1
+#   - name: truenas-nvme
+#     type: truenasplugin
+#     tn_api_host: 192.168.100.20
+#     tn_api_key: "{{ vault_truenas_api_key }}"
+#     tn_transport_mode: nvme-tcp
+#     tn_dataset: tank/proxmox-nvme
+#     tn_subsystem_nqn: nqn.2005-10.org.freenas.ctl:proxmox-nvme
+#     tn_discovery_portal: 192.168.100.20:4420
+#     content: images
+#     shared: 1
 pve_setup_storage_config:
   - name: local
     type: dir
