@@ -9,6 +9,10 @@
 - name: Install Proxmox VE and remove Debian kernel and ZFS DKMS
   ansible.builtin.import_tasks: 03_install_pve.yml
 
+- name: Install the TrueNAS storage plugin
+  ansible.builtin.import_tasks: 04_truenas_plugin.yml
+  when: pve_setup_truenas_plugin | bool
+
 - name: Configure storage.cfg
   ansible.builtin.import_tasks: 05_storage.yml
   when: pve_setup_storage_manage | bool

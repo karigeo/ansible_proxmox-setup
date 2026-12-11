@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+Types: deb
+URIs: {{ pve_setup_truenas_repo_url }}
+Suites: {{ ansible_facts['distribution_release'] }}
+Components: main
+Architectures: amd64
+Signed-By: {{ pve_setup_truenas_keyring_path }}

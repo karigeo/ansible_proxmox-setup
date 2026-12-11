@@ -27,11 +27,12 @@ Real verification needs a VM installed by ansible-zfs_on_root (its `tests/vm/` h
 
 ## Architecture
 
-`tasks/main.yml` imports the numbered files in order (`ansible.builtin.import_tasks`, static, so tags work); `05`-`07` and `09` are gated by `pve_setup_storage_manage`, `pve_setup_pveproxy_manage`, `pve_setup_post_install` and `pve_setup_network_manage`; `08` and `10` always run.
+`tasks/main.yml` imports the numbered files in order (`ansible.builtin.import_tasks`, static, so tags work); `04`-`07` and `09` are gated by `pve_setup_truenas_plugin`, `pve_setup_storage_manage`, `pve_setup_pveproxy_manage`, `pve_setup_post_install` and `pve_setup_network_manage`; `08` and `10` always run.
 
 - `01_checks.yml`: Debian trixie, `/` is ZFS (sets `pve_setup_root_dataset` from `findmnt -no FSTYPE,SOURCE /`), `hostname --ip-address` has a non-loopback address.
 - `02_install_kernel.yml`: keyring (downloaded only if missing), installation repo (only while `proxmox-ve` is not installed), upgrade, optional ZBM kernel command line, `proxmox-default-kernel`, reboot only if the kernel is not `-pve`, assert `-pve`.
 - `03_install_pve.yml`: postfix preseed, `proxmox-ve` etc., removal of Debian `linux-image-*` (without `pve`) after asserting the `-pve` kernel runs, zfs-dkms/headers cleanup, autoremove. Package lists come from `package_facts`, so only installed packages are passed to apt.
+- `04_truenas_plugin.yml` (optional): TrueNAS plugin APT repo (key `get_url` with checksum), `truenas-proxmox-plugin` + `nvme-cli`, broker service, `nvme_tcp` module, `/etc/nvme/hostnqn`. Runs before `05` so `truenasplugin` storages are only written once the plugin is there.
 - `05_storage.yml`, `06_pveproxy.yml` (handler `Restart pveproxy`), `07_post_install.yml` (final repo files, upgrade, nag removal for desktop and mobile UI), `08_ha_services.yml` (enable or disable `pve-ha-crm`/`pve-ha-lrm`, always imported, fails if HA resources exist while disabling), `09_network.yml` (optional: validates `ipv4`, writes `/etc/network/interfaces`, `/etc/resolv.conf`, `/etc/hosts`; handler `Reload network configuration` runs `ifreload -a` only with `pve_setup_network_apply: reload`), `10_final.yml` (handlers, snapshot `@pve_setup-<date>`, pause, reboot).
 
 ### Reboot and kernel safety
@@ -48,6 +49,7 @@ ZFSBootMenu offers the Debian kernel as fallback only as long as it is installed
 - The repository files are always written (also `ceph.sources`), so enterprise sources that the PVE packages may create are overwritten with `Enabled: no`. With `pve_setup_post_install: false` such files stay as the packages left them (enterprise repos without subscription make `apt update` fail with 401). Not yet verified on a VM which files `proxmox-ve` creates.
 - The apt hook `no-nag-script` calls `/usr/local/sbin/pve-setup-remove-nag || true`, so it never fails apt. The script is idempotent (marker `NoMoreNagging`) and also run by Ansible.
 - The mobile UI patch (snippet in `files/`) depends on the `level` field of `/api2/json/nodes`; re-check it after major PVE UI updates.
+- TrueNAS plugin: its postinst starts `truenas-plugin-broker` and restarts `pvedaemon`, `pvestatd`, `pvescheduler` and (deferred by 10 s via `systemd-run`) `pveproxy`; the HA units only via `try-restart`, so disabled HA stays off. No restart handler needed. Its repo key (`/etc/apt/keyrings/truenas-proxmox-plugin.gpg`) is binary OpenPGP and not package-owned, so the checksum-verified download runs every time; a rotated key fails the run until `pve_setup_truenas_key_sha256` is updated. `pve_setup_truenas_plugin: false` never uninstalls.
 - Never touch `corosync`: disabling it breaks nodes that later join a cluster. Only the HA services are toggled.
 - `command` has no pipes/redirects; every `command`/`shell` needs `changed_when`.
 

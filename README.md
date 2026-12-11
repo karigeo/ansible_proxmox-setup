@@ -9,19 +9,20 @@ On top of the plain package installation the role switches to the Proxmox kernel
 - ansible-core >= 2.18, run with fact gathering enabled.
 - Target: Debian 13 (Trixie) with ZFS root, as created by [ansible-zfs_on_root](https://github.com/karigeo/ansible-zfs_on_root). The role checks this and stops otherwise (Debian Trixie, `/` on ZFS, host name resolving to a non-loopback address in `/etc/hosts`).
 - `pve_setup_storage_config` has to match the datasets and pools that the base role created (`rpool/data`, `/var/lib/vz`, optional LVM thin pool `pve/data`).
-- Network access to `download.proxmox.com` and `enterprise.proxmox.com`.
+- Network access to `download.proxmox.com` and `enterprise.proxmox.com` (and `truenas.github.io` with `pve_setup_truenas_plugin`).
 
 ## What the role does
 
 1. **Checks** (`01_checks.yml`): Debian Trixie, `/` is ZFS (the dataset is remembered as root dataset), the host name resolves to a non-loopback IP.
 2. **Kernel** (`02_install_kernel.yml`): downloads the Proxmox archive keyring (sha256 verified), adds the installation repository, upgrades the system, optionally adds `pve_setup_kernel_cmdline_extra` to the ZFSBootMenu property `org.zfsbootmenu:commandline` of the root dataset, installs `proxmox-default-kernel`, reboots if the running kernel is not a `-pve` kernel and asserts that the Proxmox kernel is running.
 3. **Install** (`03_install_pve.yml`): preseeds postfix, purges `systemd-timesyncd`, installs `proxmox-ve postfix open-iscsi chrony`, removes the Debian `linux-image-*` packages (only after the Proxmox kernel was verified), purges `zfs-dkms`, the Debian kernel headers and `/etc/dkms/zfs.conf` (`pve_setup_remove_zfs_dkms`) and runs `apt autoremove`.
-4. **storage.cfg** (`05_storage.yml`, `pve_setup_storage_manage`): one managed block per entry of `pve_setup_storage_config`.
-5. **pveproxy** (`06_pveproxy.yml`, `pve_setup_pveproxy_manage`): writes `/etc/default/pveproxy` and restarts pveproxy.
-6. **Post install** (`07_post_install.yml`, `pve_setup_post_install`): removes the installation repository, writes `pve-enterprise.sources`, `proxmox.sources` and `ceph.sources` (disabled stanzas use `Enabled: no`), runs `apt dist-upgrade`, removes the subscription nag from the desktop and mobile Web UI (script `/usr/local/sbin/pve-setup-remove-nag`, run by an apt hook after every dpkg run) or, when disabled, removes script and hook and reinstalls the patched packages to restore the original files.
-7. **HA services** (`08_ha_services.yml`, `pve_setup_ha_services_enabled`): disables and stops `pve-ha-lrm` and `pve-ha-crm` (fails if HA resources are configured) or enables and starts them. `corosync` is not touched.
-8. **Network** (`09_network.yml`, `pve_setup_network_manage`): validates `ipv4` and writes `/etc/network/interfaces`, `/etc/resolv.conf` and `/etc/hosts` from the variables of ansible-zfs_on_root, see [Network](#network).
-9. **Final** (`10_final.yml`): runs handlers, takes the ZFS snapshot `<root dataset>@pve_setup-<date>`, asks for confirmation (`pve_setup_confirm_reboot`) and reboots (`pve_setup_final_reboot`).
+4. **TrueNAS plugin** (`04_truenas_plugin.yml`, `pve_setup_truenas_plugin`): adds the APT repository of the [TrueNAS Proxmox VE storage plugin](https://github.com/truenas/truenas-proxmox-plugin) (key sha256 verified), installs `truenas-proxmox-plugin` and `nvme-cli`, makes sure `truenas-plugin-broker` runs, loads `nvme_tcp` (also at boot) and creates `/etc/nvme/hostnqn` if missing. The package restarts the Proxmox VE daemons itself.
+5. **storage.cfg** (`05_storage.yml`, `pve_setup_storage_manage`): one managed block per entry of `pve_setup_storage_config`.
+6. **pveproxy** (`06_pveproxy.yml`, `pve_setup_pveproxy_manage`): writes `/etc/default/pveproxy` and restarts pveproxy.
+7. **Post install** (`07_post_install.yml`, `pve_setup_post_install`): removes the installation repository, writes `pve-enterprise.sources`, `proxmox.sources` and `ceph.sources` (disabled stanzas use `Enabled: no`), runs `apt dist-upgrade`, removes the subscription nag from the desktop and mobile Web UI (script `/usr/local/sbin/pve-setup-remove-nag`, run by an apt hook after every dpkg run) or, when disabled, removes script and hook and reinstalls the patched packages to restore the original files.
+8. **HA services** (`08_ha_services.yml`, `pve_setup_ha_services_enabled`): disables and stops `pve-ha-lrm` and `pve-ha-crm` (fails if HA resources are configured) or enables and starts them. `corosync` is not touched.
+9. **Network** (`09_network.yml`, `pve_setup_network_manage`): validates `ipv4` and writes `/etc/network/interfaces`, `/etc/resolv.conf` and `/etc/hosts` from the variables of ansible-zfs_on_root, see [Network](#network).
+10. **Final** (`10_final.yml`): runs handlers, takes the ZFS snapshot `<root dataset>@pve_setup-<date>`, asks for confirmation (`pve_setup_confirm_reboot`) and reboots (`pve_setup_final_reboot`).
 
 ## Role variables
 
@@ -33,6 +34,7 @@ Defaults are in `defaults/main.yml`, the specification in `meta/argument_specs.y
 | `pve_setup_remove_zfs_dkms` | `true` | Purge Debian `zfs-dkms`, Debian kernel headers and `/etc/dkms/zfs.conf`. |
 | `pve_setup_postfix_mailer_type` | `"Local only"` | `Local only`, `Satellite system`, `Internet Site` or `No configuration`. |
 | `pve_setup_postfix_relayhost` | `""` | Relay host, e.g. `[smtp.example.com]:587`. |
+| `pve_setup_truenas_plugin` | `false` | Install the TrueNAS Proxmox VE storage plugin, see [TrueNAS storage](#truenas-storage). `false` skips it, an installed plugin is never removed. |
 | `pve_setup_storage_manage` | `true` | Write `/etc/pve/storage.cfg`. |
 | `pve_setup_storage_config` | `local` (dir), `local-zfs` (zfspool `rpool/data`) | List of storages, every key besides `name` and `type` is written as `key value`. Example for the LVM thin pool is in `defaults/main.yml`. |
 | `pve_setup_pveproxy_manage` | `false` | Manage `/etc/default/pveproxy`. |
@@ -91,6 +93,12 @@ With `pve_setup_network_manage: true` the role takes over the network configurat
 - `reload`: additionally runs `ifreload -a`, like *Apply Configuration* in the Web UI. **Use with care on remote hosts:** changing the management address or bridge ports can cut the SSH session in the middle of the run, and some changes (bond mode, removed bridge ports) are not applied cleanly without a reboot.
 
 Do not change the management address of a node that is part of a cluster with this role; corosync and the cluster node data would have to be changed as well. `/etc/pve` is not touched.
+
+## TrueNAS storage
+
+With `pve_setup_truenas_plugin: true` the role installs the official [TrueNAS Proxmox VE storage plugin](https://github.com/truenas/truenas-proxmox-plugin) from its APT repository (stable releases; later updates come with the `apt dist-upgrade` of the post install step). In a cluster enable it on all nodes.
+
+The role prepares the host for both transports: `open-iscsi` and `multipath-tools` come as package dependencies, `nvme-cli` is installed, `nvme_tcp` is loaded now and at boot (`/etc/modules-load.d/truenas-nvme-tcp.conf`), and `/etc/nvme/hostnqn` is generated if missing.
 
 ## Example playbook
 

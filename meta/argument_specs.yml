@@ -38,6 +38,12 @@ argument_specs:
         description:
           - Postfix relay host (smarthost), e.g. C([smtp.example.com]:587). Empty for none.
         default: ""
+      pve_setup_truenas_plugin:
+        type: bool
+        description:
+          - Install the TrueNAS Proxmox VE storage plugin from its APT repository, with C(nvme-cli), the C(nvme_tcp) module and an NVMe host NQN.
+          - When false the plugin tasks are skipped; an installed plugin is never removed.
+        default: false
       pve_setup_storage_manage:
         type: bool
         description:

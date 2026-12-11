@@ -38,3 +38,12 @@ pve_setup_dns_servers: >-
 # Names for /etc/hosts: host_name and domain_name of ansible-zfs_on_root, with its default domain
 pve_setup_host_name: "{{ host_name | default(ansible_facts['hostname']) }}"
 pve_setup_domain_name: "{{ domain_name | default('localdomain') }}"
+
+# TrueNAS Proxmox VE storage plugin (04_truenas_plugin.yml), same paths as the plugin's install.sh.
+# The key is binary OpenPGP (no dearmor) and not owned by a package.
+pve_setup_truenas_repo_url: https://truenas.github.io/truenas-proxmox-plugin/apt/
+pve_setup_truenas_key_url: https://truenas.github.io/truenas-proxmox-plugin/apt/pubkey.gpg
+pve_setup_truenas_key_sha256: ffb3517cd7de0afc26e00aeafb8e007f493f2622b7f3d6444ddb2b7749abc0e3
+pve_setup_truenas_keyring_path: /etc/apt/keyrings/truenas-proxmox-plugin.gpg
+pve_setup_truenas_sources_path: /etc/apt/sources.list.d/truenas-proxmox-plugin.sources
+pve_setup_truenas_nvme_modules_path: /etc/modules-load.d/truenas-nvme-tcp.conf

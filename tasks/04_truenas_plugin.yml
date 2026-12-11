@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT-0
+---
+# The package postinst starts truenas-plugin-broker and restarts pvedaemon,
+# pvestatd, pvescheduler and pveproxy (deferred), so no restart is needed here.
+- name: Create the apt keyring directory
+  ansible.builtin.file:
+    path: "{{ pve_setup_truenas_keyring_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Download the TrueNAS plugin repository key
+  ansible.builtin.get_url:
+    url: "{{ pve_setup_truenas_key_url }}"
+    dest: "{{ pve_setup_truenas_keyring_path }}"
+    checksum: "sha256:{{ pve_setup_truenas_key_sha256 }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Write the TrueNAS plugin repository file
+  ansible.builtin.template:
+    src: truenas-proxmox-plugin.sources.j2
+    dest: "{{ pve_setup_truenas_sources_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+  register: pve_setup_truenas_sources
+
+- name: Install the TrueNAS plugin and nvme-cli
+  ansible.builtin.apt:
+    name:
+      - truenas-proxmox-plugin
+      - nvme-cli
+    state: present
+    update_cache: "{{ pve_setup_truenas_sources is changed }}"
+
+- name: Enable and start the TrueNAS plugin broker
+  ansible.builtin.systemd_service:
+    name: truenas-plugin-broker
+    enabled: true
+    state: started
+
+- name: Load nvme_tcp at boot
+  ansible.builtin.copy:
+    content: |
+      # {{ ansible_managed }}
+      nvme_tcp
+    dest: "{{ pve_setup_truenas_nvme_modules_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Check whether nvme_tcp is loaded
+  ansible.builtin.stat:
+    path: /sys/module/nvme_tcp
+  register: pve_setup_truenas_nvme_tcp
+
+- name: Load nvme_tcp
+  ansible.builtin.command: modprobe nvme_tcp
+  changed_when: true
+  when: not pve_setup_truenas_nvme_tcp.stat.exists
+
+- name: Check the NVMe host NQN
+  ansible.builtin.stat:
+    path: /etc/nvme/hostnqn
+  register: pve_setup_truenas_hostnqn
+
+- name: Create the NVMe host NQN
+  when: not pve_setup_truenas_hostnqn.stat.exists or pve_setup_truenas_hostnqn.stat.size == 0
+  block:
+    - name: Generate a host NQN
+      ansible.builtin.command: nvme gen-hostnqn
+      register: pve_setup_truenas_gen_hostnqn
+      changed_when: false
+
+    - name: Write /etc/nvme/hostnqn
+      ansible.builtin.copy:
+        content: "{{ pve_setup_truenas_gen_hostnqn.stdout | trim }}\n"
+        dest: /etc/nvme/hostnqn
+        owner: root
+        group: root
+        mode: '0644'

@@ -22,6 +22,15 @@ pve_setup_postfix_mailer_type: "Local only"
 # Smarthost, e.g. "[smtp.example.com]:587". Only used for "Satellite system".
 pve_setup_postfix_relayhost: ""
 
+# [ TrueNAS plugin ]############################################################
+# Install the official TrueNAS Proxmox VE storage plugin
+# (https://github.com/truenas/truenas-proxmox-plugin) from its APT repository,
+# with nvme-cli, the nvme_tcp module and an NVMe host NQN, so storages of type
+# truenasplugin (iSCSI or NVMe/TCP, see pve_setup_storage_config) can be used.
+# Needs TrueNAS 25.10 or later. In a cluster enable it on all nodes.
+# false skips the plugin tasks; an installed plugin is never removed.
+pve_setup_truenas_plugin: false
+
 # [ storage.cfg ]###############################################################
 # Write the entries of pve_setup_storage_config into /etc/pve/storage.cfg.
 pve_setup_storage_manage: true
