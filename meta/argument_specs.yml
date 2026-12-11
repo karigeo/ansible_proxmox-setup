@@ -44,6 +44,24 @@ argument_specs:
           - Install the TrueNAS Proxmox VE storage plugin from its APT repository, with C(nvme-cli), the C(nvme_tcp) module and an NVMe host NQN.
           - When false the plugin tasks are skipped; an installed plugin is never removed.
         default: false
+      pve_setup_truenas_lvm_filter:
+        type: bool
+        description:
+          - Add TrueNAS iSCSI and NVMe devices to the LVM C(global_filter) with C(truenas-plugin-lvm-filter --install).
+          - When false the LVM configuration is left as it is.
+        default: true
+      pve_setup_truenas_nvme_max_sectors_kb:
+        type: int
+        description:
+          - "C(queue/max_sectors_kb) for TrueNAS NVMe/TCP namespaces, set by the udev rule
+            C(/etc/udev/rules.d/60-nvme-tcp-max-sectors.rules) (workaround for err -5 with TrueNAS 25.10.x). C(0) removes the rule."
+        default: 1024
+      pve_setup_truenas_iscsid_settings:
+        type: dict
+        description:
+          - "Settings for C(/etc/iscsi/iscsid.conf) as C(key: value), e.g. the TrueNAS HA values
+            C(node.session.timeo.replacement_timeout: 280). Empty changes nothing."
+        default: {}
       pve_setup_storage_manage:
         type: bool
         description:

@@ -30,6 +30,21 @@ pve_setup_postfix_relayhost: ""
 # Needs TrueNAS 25.10 or later. In a cluster enable it on all nodes.
 # false skips the plugin tasks; an installed plugin is never removed.
 pve_setup_truenas_plugin: false
+# Add TrueNAS iSCSI and NVMe devices to the LVM global_filter with the plugin's
+# truenas-plugin-lvm-filter, so the host does not scan LVM inside guest disks.
+# false leaves the LVM config as it is (undo: truenas-plugin-lvm-filter --uninstall).
+pve_setup_truenas_lvm_filter: true
+# udev rule limiting queue/max_sectors_kb of TrueNAS NVMe/TCP namespaces,
+# workaround for I/O errors (err -5) with TrueNAS 25.10.x and 26.0 beta.
+# 0 removes the rule.
+pve_setup_truenas_nvme_max_sectors_kb: 1024
+# Settings for /etc/iscsi/iscsid.conf, "key: value". Empty changes nothing.
+# Values recommended by the plugin for TrueNAS HA failover:
+#   pve_setup_truenas_iscsid_settings:
+#     node.session.timeo.replacement_timeout: 280
+#     node.conn[0].timeo.noop_out_interval: 15
+#     node.conn[0].timeo.noop_out_timeout: 30
+pve_setup_truenas_iscsid_settings: {}
 
 # [ storage.cfg ]###############################################################
 # Write the entries of pve_setup_storage_config into /etc/pve/storage.cfg.

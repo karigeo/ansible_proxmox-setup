@@ -60,3 +60,6 @@ pve_setup_truenas_storages_public: >-
   {{ pve_setup_truenas_storages | map('ansible.builtin.dict2items')
      | map('rejectattr', 'key', 'in', pve_setup_truenas_secret_keys) | map('list')
      | map('ansible.builtin.items2dict') | list }}
+# Host tuning for TrueNAS storages (04_truenas_plugin.yml)
+pve_setup_truenas_lvm_filter_bin: /usr/sbin/truenas-plugin-lvm-filter
+pve_setup_truenas_udev_rule_path: /etc/udev/rules.d/60-nvme-tcp-max-sectors.rules

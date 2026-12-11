@@ -10,3 +10,17 @@
   ansible.builtin.systemd_service:
     name: pveproxy
     state: restarted
+
+- name: Reload udev rules
+  ansible.builtin.command: udevadm control --reload
+  changed_when: true
+
+- name: Apply udev rules to block devices
+  ansible.builtin.command: udevadm trigger --subsystem-match=block --action=change
+  changed_when: true
+  listen: Reload udev rules
+
+# try-restart: iscsid may be socket activated and not running yet.
+- name: Restart iscsid  # noqa: command-instead-of-module
+  ansible.builtin.command: systemctl try-restart iscsid.service
+  changed_when: true

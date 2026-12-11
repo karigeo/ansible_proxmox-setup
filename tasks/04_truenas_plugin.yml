@@ -82,3 +82,57 @@
         owner: root
         group: root
         mode: '0644'
+
+# The tool ships with the plugin and adds reject regexes for TrueNAS iSCSI and
+# NVMe devices to the effective global_filter, so the host LVM does not pick up
+# volume groups inside guest disks. It refuses (exit 3) if no global_filter
+# line exists.
+- name: Install the LVM filter for TrueNAS devices
+  when: pve_setup_truenas_lvm_filter | bool
+  block:
+    - name: Check the LVM filter
+      ansible.builtin.command: "{{ pve_setup_truenas_lvm_filter_bin }} --status"
+      register: pve_setup_truenas_lvm_status
+      changed_when: false
+
+    - name: Add the TrueNAS devices to the LVM filter
+      ansible.builtin.command: "{{ pve_setup_truenas_lvm_filter_bin }} --install"
+      changed_when: true
+      when: "'NOT active' in pve_setup_truenas_lvm_status.stdout"
+
+    - name: Refresh the LVM device cache
+      ansible.builtin.command: pvscan --cache
+      changed_when: true
+      when: "'NOT active' in pve_setup_truenas_lvm_status.stdout"
+
+# Workaround for I/O errors (err -5) of large transfers against TrueNAS 25.10.x
+# and 26.0 beta, from the plugin's Known Limitations.
+- name: Limit the I/O size of TrueNAS NVMe namespaces
+  ansible.builtin.copy:
+    content: |
+      # {{ ansible_managed }}
+      ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="nvme*n*", ENV{DEVTYPE}=="disk", \
+        ATTRS{subsysnqn}=="nqn.*truenas*", ATTR{queue/max_sectors_kb}="{{ pve_setup_truenas_nvme_max_sectors_kb | int }}"
+    dest: "{{ pve_setup_truenas_udev_rule_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+  when: pve_setup_truenas_nvme_max_sectors_kb | int > 0
+  notify: Reload udev rules
+
+- name: Remove the I/O size limit of TrueNAS NVMe namespaces
+  ansible.builtin.file:
+    path: "{{ pve_setup_truenas_udev_rule_path }}"
+    state: absent
+  when: pve_setup_truenas_nvme_max_sectors_kb | int <= 0
+  notify: Reload udev rules
+
+- name: Set the iscsid settings
+  ansible.builtin.lineinfile:
+    path: /etc/iscsi/iscsid.conf
+    regexp: '^#?\s*{{ item.key | regex_escape }}\s*='
+    line: "{{ item.key }} = {{ item.value }}"
+  loop: "{{ pve_setup_truenas_iscsid_settings | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  notify: Restart iscsid

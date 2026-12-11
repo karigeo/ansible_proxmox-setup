@@ -35,6 +35,9 @@ Defaults are in `defaults/main.yml`, the specification in `meta/argument_specs.y
 | `pve_setup_postfix_mailer_type` | `"Local only"` | `Local only`, `Satellite system`, `Internet Site` or `No configuration`. |
 | `pve_setup_postfix_relayhost` | `""` | Relay host, e.g. `[smtp.example.com]:587`. |
 | `pve_setup_truenas_plugin` | `false` | Install the TrueNAS Proxmox VE storage plugin, see [TrueNAS storage](#truenas-storage). `false` skips it, an installed plugin is never removed. |
+| `pve_setup_truenas_lvm_filter` | `true` | Add TrueNAS devices to the LVM `global_filter` (`truenas-plugin-lvm-filter`). `false` leaves the LVM config as it is. |
+| `pve_setup_truenas_nvme_max_sectors_kb` | `1024` | `max_sectors_kb` of TrueNAS NVMe/TCP namespaces (udev rule, workaround for TrueNAS 25.10.x). `0` removes the rule. |
+| `pve_setup_truenas_iscsid_settings` | `{}` | `key: value` settings for `/etc/iscsi/iscsid.conf`. |
 | `pve_setup_storage_manage` | `true` | Write `/etc/pve/storage.cfg`. |
 | `pve_setup_storage_config` | `local` (dir), `local-zfs` (zfspool `rpool/data`) | List of storages, every key besides `name` and `type` is written as `key value`. Example for the LVM thin pool is in `defaults/main.yml`. |
 | `pve_setup_pveproxy_manage` | `false` | Manage `/etc/default/pveproxy`. |
@@ -137,6 +140,21 @@ pve_setup_storage_config:
 ```
 
 Before anything is installed the role checks every `truenasplugin` entry: `pve_setup_truenas_plugin` must be `true`, `tn_api_host`, `tn_api_key`, `tn_dataset` and `tn_discovery_portal` (`host:port`, IPv6 in brackets) must be set, `tn_transport_mode` is `iscsi` (default) or `nvme-tcp`, and `tn_target_iqn` (iSCSI) or `tn_subsystem_nqn` (NVMe/TCP) must be given. `tn_transport_mode` and `tn_subsystem_nqn` cannot be changed once the storage is in use.
+
+Optional host tuning (only with `pve_setup_truenas_plugin`):
+
+- `pve_setup_truenas_lvm_filter`: runs the plugin's `truenas-plugin-lvm-filter --install` (and `pvscan --cache`) when its `--status` reports a filter as not active, so the host's LVM does not activate volume groups inside guest disks on TrueNAS LUNs and namespaces. The tool needs an existing `global_filter` line; `false` leaves the LVM configuration alone, undo with `truenas-plugin-lvm-filter --uninstall`.
+- `pve_setup_truenas_nvme_max_sectors_kb`: udev rule `/etc/udev/rules.d/60-nvme-tcp-max-sectors.rules` against I/O errors (`err -5`) of large transfers with TrueNAS 25.10.x and 26.0 beta (plugin's Known Limitations). Applied with `udevadm trigger` at the end of the run.
+- `pve_setup_truenas_iscsid_settings`: lines in `/etc/iscsi/iscsid.conf`, then `iscsid` is restarted if it runs. For TrueNAS HA pairs the plugin recommends:
+
+  ```yaml
+  pve_setup_truenas_iscsid_settings:
+    node.session.timeo.replacement_timeout: 280
+    node.conn[0].timeo.noop_out_interval: 15
+    node.conn[0].timeo.noop_out_timeout: 30
+  ```
+
+  `node.*` values are copied into a node record when the target is discovered; records that exist keep their values until they are rediscovered or updated with `iscsiadm -m node -o update`.
 
 Notes:
 
