@@ -1,0 +1,6 @@
+{% if ipv4.dns_search_domain | default('none') != 'none' %}
+search {{ ipv4.dns_search_domain }}
+{% endif %}
+{% for server in pve_setup_dns_servers %}
+nameserver {{ server }}
+{% endfor %}

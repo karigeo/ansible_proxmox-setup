@@ -24,5 +24,9 @@
 - name: Enable or disable the HA services
   ansible.builtin.import_tasks: 07_ha_services.yml
 
+- name: Configure the network
+  ansible.builtin.import_tasks: 08_network.yml
+  when: pve_setup_network_manage | bool
+
 - name: Snapshot and final reboot
-  ansible.builtin.import_tasks: 08_final.yml
+  ansible.builtin.import_tasks: 09_final.yml

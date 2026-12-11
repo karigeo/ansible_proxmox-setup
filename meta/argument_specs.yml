@@ -9,6 +9,8 @@ argument_specs:
       - Reboots into the Proxmox kernel, removes the Debian kernels, writes C(/etc/pve/storage.cfg)
         entries, optionally configures pveproxy, apt repositories and the subscription nag, and reboots
         once more after taking a ZFS snapshot of the root dataset.
+      - Optionally takes over the network configuration (C(/etc/network/interfaces), C(/etc/resolv.conf),
+        C(/etc/hosts)) from ansible-zfs_on_root, using its variable names.
     options:
       pve_setup_kernel_cmdline_extra:
         type: str
@@ -135,6 +137,69 @@ argument_specs:
           - When false they are disabled and stopped, and the role fails if HA resources are configured. C(corosync) is not touched.
           - Set true on all nodes before using HA.
         default: false
+      pve_setup_network_manage:
+        type: bool
+        description:
+          - Write C(/etc/network/interfaces), C(/etc/resolv.conf) and C(/etc/hosts) from the variables I(ipv4), I(host_name) and I(domain_name) of ansible-zfs_on_root.
+          - When false the files stay as ansible-zfs_on_root wrote them.
+        default: false
+      pve_setup_network_apply:
+        type: str
+        description:
+          - How a changed C(/etc/network/interfaces) is applied.
+          - C(reboot) only writes the files, the final reboot applies them.
+          - C(reload) also runs C(ifreload -a). This can cut the SSH session when the management address or the bridge ports change.
+        choices:
+          - reboot
+          - reload
+        default: reboot
+      ipv4:
+        type: dict
+        description:
+          - Network configuration, same structure as I(ipv4) of ansible-zfs_on_root (see its docs/computer-config-settings.md, Network).
+          - Needed with I(pve_setup_network_manage). The dict is not merged with defaults, so it has to list everything.
+        options:
+          interfaces:
+            type: list
+            elements: dict
+            description:
+              - Physical interfaces (I(name), I(address_type), I(network_address), I(gateway), optional I(mtu), I(routes), I(extra_addresses), I(bridge_pvid), I(bridge_vids), I(bridge_access)).
+          bonds:
+            type: list
+            elements: dict
+            description:
+              - Optional bonds of the interfaces (I(name), I(bond_slaves), I(bond_mode), I(bond_miimon), I(bond_xmit_hash_policy), I(bond_lacp_rate), I(bond_primary), address keys).
+          bridges:
+            type: list
+            elements: dict
+            description:
+              - Bridges (I(name), I(bridge_ports), I(vlan_aware), I(bridge_vids), I(bridge_pvid), I(bridge_stp), I(bridge_fd), address keys).
+          vlans:
+            type: list
+            elements: dict
+            description:
+              - Optional host VLAN interfaces (I(name), I(vlan_raw_device), address keys).
+          dns_nameservers:
+            type: list
+            elements: str
+            description:
+              - One to three name servers for C(/etc/resolv.conf).
+          dns_nameserver:
+            type: str
+            description:
+              - Single name server of older configurations, used when I(dns_nameservers) is empty.
+          dns_search_domain:
+            type: str
+            description:
+              - Search domain, C(none) omits the search line.
+      host_name:
+        type: str
+        description:
+          - Host name for C(/etc/hosts), as in ansible-zfs_on_root. Defaults to the current host name.
+      domain_name:
+        type: str
+        description:
+          - Domain name for C(/etc/hosts), as in ansible-zfs_on_root. Defaults to C(localdomain).
       pve_setup_final_reboot:
         type: bool
         description:

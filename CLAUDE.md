@@ -27,12 +27,12 @@ Real verification needs a VM installed by ansible-zfs_on_root (its `tests/vm/` h
 
 ## Architecture
 
-`tasks/main.yml` imports the numbered files in order (`ansible.builtin.import_tasks`, static, so tags work); `04`-`06` are gated by `pve_setup_storage_manage`, `pve_setup_pveproxy_manage` and `pve_setup_post_install`; `07` and `08` always run.
+`tasks/main.yml` imports the numbered files in order (`ansible.builtin.import_tasks`, static, so tags work); `04`-`06` and `08` are gated by `pve_setup_storage_manage`, `pve_setup_pveproxy_manage`, `pve_setup_post_install` and `pve_setup_network_manage`; `07` and `09` always run.
 
 - `01_checks.yml`: Debian trixie, `/` is ZFS (sets `pve_setup_root_dataset` from `findmnt -no FSTYPE,SOURCE /`), `hostname --ip-address` has a non-loopback address.
 - `02_install_kernel.yml`: keyring (downloaded only if missing), installation repo (only while `proxmox-ve` is not installed), upgrade, optional ZBM kernel command line, `proxmox-default-kernel`, reboot only if the kernel is not `-pve`, assert `-pve`.
 - `03_install_pve.yml`: postfix preseed, `proxmox-ve` etc., removal of Debian `linux-image-*` (without `pve`) after asserting the `-pve` kernel runs, zfs-dkms/headers cleanup, autoremove. Package lists come from `package_facts`, so only installed packages are passed to apt.
-- `04_storage.yml`, `05_pveproxy.yml` (handler `Restart pveproxy`), `06_post_install.yml` (final repo files, upgrade, nag removal for desktop and mobile UI), `07_ha_services.yml` (enable or disable `pve-ha-crm`/`pve-ha-lrm`, always imported, fails if HA resources exist while disabling), `08_final.yml` (handlers, snapshot `@pve_setup-<date>`, pause, reboot).
+- `04_storage.yml`, `05_pveproxy.yml` (handler `Restart pveproxy`), `06_post_install.yml` (final repo files, upgrade, nag removal for desktop and mobile UI), `07_ha_services.yml` (enable or disable `pve-ha-crm`/`pve-ha-lrm`, always imported, fails if HA resources exist while disabling), `08_network.yml` (optional: validates `ipv4`, writes `/etc/network/interfaces`, `/etc/resolv.conf`, `/etc/hosts`; handler `Reload network configuration` runs `ifreload -a` only with `pve_setup_network_apply: reload`), `09_final.yml` (handlers, snapshot `@pve_setup-<date>`, pause, reboot).
 
 ### Reboot and kernel safety
 
@@ -41,9 +41,9 @@ ZFSBootMenu offers the Debian kernel as fallback only as long as it is installed
 ## Gotchas
 
 - `/etc/pve` is pmxcfs (FUSE): no `backup`, `chmod`/`chown` there. The `etc-pve` dataset of the base role lies under the mount.
-- ifupdown2 replaces ifupdown while `proxmox-ve` is installed; the bridge `vmbr0` is created by the base role (`ipv4.bridges`).
+- ifupdown2 replaces ifupdown while `proxmox-ve` is installed; the bridge `vmbr0` is created by the base role (`ipv4.bridges`) and, with `pve_setup_network_manage`, kept by `08_network.yml`.
 - The base role's apt hook snapshots the root dataset (`@apt_<date>`) before every apt/dpkg run.
-- The base role writes `debian.sources` and `/etc/hosts`; this role does not touch them.
+- The base role writes `debian.sources`; this role does not touch it. `/etc/network/interfaces`, `/etc/resolv.conf` and `/etc/hosts` are written by this role only with `pve_setup_network_manage: true`, from the base role's variables `ipv4`, `host_name`, `domain_name`; `interfaces.j2`, the validation in `08_network.yml` and the `pve_setup_network_stanzas`/`pve_setup_dns_servers` vars are copies from `../ansible-zfs_on_root`: keep them in sync when the base role changes.
 - After `proxmox-ve` the package `proxmox-archive-keyring` owns `/usr/share/keyrings/proxmox-archive-keyring.gpg`: never re-download it unconditionally (checksum would fail on a later version).
 - The repository files are always written (also `ceph.sources`), so enterprise sources that the PVE packages may create are overwritten with `Enabled: no`. With `pve_setup_post_install: false` such files stay as the packages left them (enterprise repos without subscription make `apt update` fail with 401). Not yet verified on a VM which files `proxmox-ve` creates.
 - The apt hook `no-nag-script` calls `/usr/local/sbin/pve-setup-remove-nag || true`, so it never fails apt. The script is idempotent (marker `NoMoreNagging`) and also run by Ansible.
@@ -53,11 +53,11 @@ ZFSBootMenu offers the Debian kernel as fallback only as long as it is installed
 
 ## Conventions
 
-- FQCN module names, `ansible_facts['...']`, all public variables prefixed `pve_setup_`, internal constants in `vars/main.yml`.
+- FQCN module names, `ansible_facts['...']`, all public variables prefixed `pve_setup_`, internal constants in `vars/main.yml`. Exception: `ipv4`, `host_name` and `domain_name` keep the names of ansible-zfs_on_root on purpose (one network block in host_vars for both roles).
 - `changed_when` on every `command`/`shell`, quoted file modes (`'0644'`), `true`/`false` booleans, no commented-out code.
 - Keep `README.md`, `defaults/main.yml` and `meta/argument_specs.yml` in sync when adding or changing a variable.
 - Commit messages: short imperative subject, body explaining why.
 
 ## Proposals / open items
 
-- `vmbr0` is handled by the base role's `ipv4.bridges`; verify the combination on a VM via the base role's `tests/vm` harness.
+- `08_network.yml` is not yet verified on a VM (base role's `tests/vm` harness): unchanged `ipv4` must leave the three files untouched, `ifreload -a` with a changed config, whether `ifup --syntax-check -a -i %s` works as `validate:`, and that the pveproxy restart renews the certificate after an address change in `/etc/hosts`.

@@ -1,0 +1,103 @@
+{# Keep in sync with templates/interfaces.j2 of ansible-zfs_on_root #}
+{# Lines shared by all stanza types. "gateway: none" omits the gateway line (e.g. for a VLAN interface or a second subnet).
+   port=true adds the options of a bridge port (ifupdown2): access VLAN, native VLAN, allowed VLANs #}
+{% macro common_lines(item, port=false) %}
+{% if item.address_type == 'static' %}
+    address {{ item.network_address }}
+{% if (item.gateway | default('none')) | string | lower not in ['none', 'null', ''] %}
+    gateway {{ item.gateway }}
+{% endif %}
+{% endif %}
+{% if item.mtu | default('') %}
+    mtu {{ item.mtu }}
+{% endif %}
+{# "replace" instead of "add" keeps ifup/ifreload repeatable; works with ifupdown and ifupdown2 #}
+{% for address in item.extra_addresses | default([], true) %}
+    up ip addr replace {{ address }} dev {{ item.name }}
+    down ip addr del {{ address }} dev {{ item.name }} || true
+{% endfor %}
+{% for route in item.routes | default([], true) %}
+{% set metric = (' metric ' ~ route.metric) if route.metric | default('', true) else '' %}
+    up ip route replace {{ route.network }} via {{ route.gateway }} dev {{ item.name }}{{ metric }}
+    down ip route del {{ route.network }} via {{ route.gateway }} dev {{ item.name }}{{ metric }} || true
+{% endfor %}
+{% if port %}
+{% if item.bridge_access | default('') %}
+    bridge-access {{ item.bridge_access }}
+{% endif %}
+{% if item.bridge_pvid | default('') %}
+    bridge-pvid {{ item.bridge_pvid }}
+{% endif %}
+{% if item.bridge_vids | default('') %}
+    bridge-vids {{ item.bridge_vids }}
+{% endif %}
+{% endif %}
+{% endmacro %}
+auto lo
+iface lo inet loopback
+
+{% for iface in ipv4.interfaces %}
+{% if iface.address_type != 'manual' %}
+auto {{ iface.name }}
+{% endif %}
+iface {{ iface.name }} inet {{ iface.address_type }}
+{% set common = common_lines(iface, true) %}
+{% if common %}{{ common }}{% endif %}
+
+{% endfor %}
+
+{% for bond in ipv4.bonds | default([], true) %}
+{% set bond_mode = bond.bond_mode | default('active-backup', true) %}
+{% set hash_policy = bond.bond_xmit_hash_policy | default('layer2+3' if bond_mode == '802.3ad' else '', true) %}
+auto {{ bond.name }}
+iface {{ bond.name }} inet {{ bond.address_type }}
+{% set common = common_lines(bond, true) %}
+{% if common %}{{ common }}{% endif %}
+    bond-slaves {{ bond.bond_slaves | join(' ') }}
+    bond-mode {{ bond_mode }}
+    bond-miimon {{ bond.bond_miimon | default(100, true) }}
+{% if hash_policy %}
+    bond-xmit-hash-policy {{ hash_policy }}
+{% endif %}
+{% if bond.bond_lacp_rate | default('', true) %}
+    bond-lacp-rate {{ bond.bond_lacp_rate }}
+{% endif %}
+{% if bond.bond_primary | default('', true) %}
+    bond-primary {{ bond.bond_primary }}
+{% endif %}
+
+{% endfor %}
+{% for bridge in ipv4.bridges | default([], true) %}
+{% if bridge.address_type != 'manual' %}
+auto {{ bridge.name }}
+{% endif %}
+iface {{ bridge.name }} inet {{ bridge.address_type }}
+{% set common = common_lines(bridge) %}
+{% if common %}{{ common }}{% endif %}
+    bridge-ports {{ (bridge.bridge_ports | default([], true) | join(' ')) or 'none' }}
+    bridge-stp {{ 'on' if (bridge.bridge_stp | default(false) | string | lower) in ['true', 'on', 'yes'] else 'off' }}
+    bridge-fd {{ bridge.bridge_fd | default(0) }}
+{% if bridge.vlan_aware | default(false) %}
+    bridge-vlan-aware yes
+{% if bridge.bridge_pvid | default('') %}
+    bridge-pvid {{ bridge.bridge_pvid }}
+{% endif %}
+{% if bridge.bridge_vids | default('') %}
+    bridge-vids {{ bridge.bridge_vids }}
+{% endif %}
+{% endif %}
+
+{% endfor %}
+{% for vlan in ipv4.vlans | default([], true) %}
+auto {{ vlan.name }}
+iface {{ vlan.name }} inet {{ vlan.address_type }}
+{% set common = common_lines(vlan) %}
+{% if common %}{{ common }}{% endif %}
+{% if vlan.vlan_raw_device | default('') %}
+    vlan-raw-device {{ vlan.vlan_raw_device }}
+{% endif %}
+
+{% endfor %}
+# DNS is configured in /etc/resolv.conf
+
+source /etc/network/interfaces.d/*

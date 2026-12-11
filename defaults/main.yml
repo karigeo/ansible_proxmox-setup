@@ -77,6 +77,40 @@ pve_setup_remove_subscription_nag: true
 # configured. Set true on ALL nodes before using HA. corosync is not touched.
 pve_setup_ha_services_enabled: false
 
+# [ Network ]###################################################################
+# Take over /etc/network/interfaces, /etc/resolv.conf and /etc/hosts from the
+# variables of ansible-zfs_on_root (same names and structure), so the network
+# of the host can be changed by rerunning this role. Off by default: the files
+# are then left as ansible-zfs_on_root wrote them.
+pve_setup_network_manage: false
+# How a changed /etc/network/interfaces is applied:
+#   reboot: only written, the final reboot applies it (needs pve_setup_final_reboot).
+#   reload: additionally run "ifreload -a" (like "Apply configuration" in the Web UI).
+#           Changing the management address or the bridge ports can cut the SSH
+#           session of the run, and some changes (bond mode, removed bridge ports)
+#           are not applied cleanly without a reboot.
+pve_setup_network_apply: reboot
+# No default for these shared variables, they come from the host_vars of
+# ansible-zfs_on_root (see its docs/computer-config-settings.md, "Network").
+# ipv4 replaces the whole dict, so it has to list everything. Example:
+#   ipv4:
+#     interfaces:
+#       - {name: eno1, address_type: manual}
+#     bonds: []
+#     bridges:
+#       - name: vmbr0
+#         address_type: static
+#         network_address: "192.168.100.10/24"
+#         gateway: 192.168.100.1
+#         bridge_ports: [eno1]
+#         vlan_aware: true
+#         bridge_vids: "2-4094"
+#     vlans: []
+#     dns_nameservers: [192.168.100.1]
+#     dns_search_domain: my.do.main
+#   host_name: pve1          # default: current host name
+#   domain_name: my.do.main  # default: localdomain, as in ansible-zfs_on_root
+
 # [ Final reboot ]##############################################################
 # Reboot at the end of the role (after a ZFS snapshot of the root dataset).
 pve_setup_final_reboot: true

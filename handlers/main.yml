@@ -1,5 +1,11 @@
 # SPDX-License-Identifier: MIT-0
 ---
+# Handlers run in the order of this file: reload the network first.
+- name: Reload network configuration
+  ansible.builtin.command: ifreload -a
+  changed_when: true
+  when: pve_setup_network_apply == 'reload'
+
 - name: Restart pveproxy
   ansible.builtin.systemd_service:
     name: pveproxy

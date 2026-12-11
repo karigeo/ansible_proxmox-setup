@@ -22,3 +22,19 @@ pve_setup_nag_targets:
     package: proxmox-widget-toolkit
   - path: "{{ pve_setup_nag_mobile_tpl }}"
     package: pve-yew-mobile-gui
+
+# Network (08_network.yml, templates interfaces.j2, resolv.conf.j2, hosts.j2).
+# Same logic as vars/main.yml of ansible-zfs_on_root; keep both in sync.
+# All interface, bond, bridge and VLAN entries of ipv4 (for validation)
+pve_setup_network_stanzas: >-
+  {{ (ipv4.interfaces | default([], true)) + (ipv4.bonds | default([], true))
+     + (ipv4.bridges | default([], true)) + (ipv4.vlans | default([], true)) }}
+
+# Name servers for /etc/resolv.conf: ipv4.dns_nameservers (list), else the older single ipv4.dns_nameserver
+pve_setup_dns_servers: >-
+  {{ ipv4.dns_nameservers if (ipv4.dns_nameservers | default([], true) | length > 0)
+     else [ipv4.dns_nameserver | default('', true)] }}
+
+# Names for /etc/hosts: host_name and domain_name of ansible-zfs_on_root, with its default domain
+pve_setup_host_name: "{{ host_name | default(ansible_facts['hostname']) }}"
+pve_setup_domain_name: "{{ domain_name | default('localdomain') }}"

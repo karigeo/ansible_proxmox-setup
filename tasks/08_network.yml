@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: MIT-0
+---
+# Same variables and validation as ansible-zfs_on_root (tasks/09_0_config_system.yml),
+# keep both in sync.
+- name: Confirm the apply mode of the network configuration
+  ansible.builtin.assert:
+    that:
+      - pve_setup_network_apply in ['reboot', 'reload']
+    fail_msg: "pve_setup_network_apply must be 'reboot' or 'reload', got '{{ pve_setup_network_apply }}'"
+    quiet: true
+
+- name: Confirm network interfaces are defined
+  ansible.builtin.assert:
+    that:
+      - ipv4 is defined
+      - ipv4.interfaces is defined
+      - ipv4.interfaces | length > 0
+    fail_msg: >-
+      ERROR: pve_setup_network_manage needs the variable ipv4 of ansible-zfs_on_root with at least one entry
+      in ipv4.interfaces, see defaults/main.yml
+    quiet: true
+
+- name: Confirm bonds are well-formed
+  ansible.builtin.assert:
+    that:
+      - item.name is defined
+      - item.address_type | default('') in ['manual', 'static', 'dhcp']
+      - item.address_type != 'static' or item.network_address | default('none') not in ['none', '']
+      - item.bond_slaves | default([]) is sequence
+      - item.bond_slaves | default([]) is not string
+      - item.bond_slaves | default([]) | length > 0
+      - item.bond_slaves | default([]) | difference(ipv4.interfaces | map(attribute='name')) | length == 0
+      - item.bond_mode | default('active-backup', true) in ['balance-rr', 'active-backup', 'balance-xor', 'broadcast', '802.3ad', 'balance-tlb', 'balance-alb']
+      - item.bond_miimon | default(100, true) | string is match('^[0-9]+$')
+      - item.bond_miimon | default(100, true) | int > 0
+      - item.bond_xmit_hash_policy | default('layer2', true) in ['layer2', 'layer2+3', 'layer3+4', 'encap2+3', 'encap3+4', 'vlan+srcmac']
+      - item.bond_lacp_rate | default('slow', true) | string in ['slow', 'fast']
+      - item.bond_primary | default('', true) == '' or item.bond_primary in item.bond_slaves
+    fail_msg: >-
+      ERROR: ipv4.bonds entry '{{ item.name | default('?') }}' needs a name, an address_type (manual, static or dhcp),
+      a network_address if static, and bond_slaves: a list of names from ipv4.interfaces.
+      Optional: bond_mode (balance-rr, active-backup, balance-xor, broadcast, 802.3ad, balance-tlb, balance-alb),
+      bond_miimon (ms), bond_xmit_hash_policy (layer2, layer2+3, layer3+4, encap2+3, encap3+4, vlan+srcmac),
+      bond_lacp_rate (slow, fast) and bond_primary (one of the bond_slaves)
+    quiet: true
+  loop: "{{ ipv4.bonds | default([], true) }}"
+  loop_control:
+    label: "{{ item.name | default('?') }}"
+
+- name: Confirm no interface is a slave of two bonds
+  ansible.builtin.assert:
+    that:
+      - (ipv4.bonds | map(attribute='bond_slaves') | flatten | length) == (ipv4.bonds | map(attribute='bond_slaves') | flatten | unique | length)
+    fail_msg: "ERROR: an interface is listed in the bond_slaves of more than one bond"
+    quiet: true
+  when:
+    - ipv4.bonds | default([], true) | length > 1
+
+- name: Confirm DNS name servers are defined
+  ansible.builtin.assert:
+    that:
+      - pve_setup_dns_servers is not string
+      - pve_setup_dns_servers | length >= 1
+      - pve_setup_dns_servers | length <= 3
+      - pve_setup_dns_servers | select('match', '^[0-9A-Fa-f:.]+$') | list | length == pve_setup_dns_servers | length
+    fail_msg: "ERROR: ipv4.dns_nameservers must list one to three IP addresses (glibc uses three at most), got {{ pve_setup_dns_servers }}"
+    quiet: true
+
+- name: Confirm host VLAN interfaces are well-formed
+  ansible.builtin.assert:
+    that:
+      - item.name is defined
+      - item.address_type | default('') in ['manual', 'static', 'dhcp']
+      - item.address_type != 'static' or item.network_address | default('none') not in ['none', '']
+      - "'.' in item.name or item.vlan_raw_device | default('') | length > 0"
+    fail_msg: >-
+      ERROR: ipv4.vlans entry '{{ item.name | default('?') }}' needs a name, an address_type
+      (manual, static or dhcp), a network_address if static, and either a dotted name
+      (vmbr0.50) or vlan_raw_device
+    quiet: true
+  loop: "{{ ipv4.vlans | default([], true) }}"
+  loop_control:
+    label: "{{ item.name | default('?') }}"
+
+- name: Confirm interface MTU values are plausible
+  ansible.builtin.assert:
+    that:
+      - item.mtu | string is match('^[0-9]+$')
+      - item.mtu | int >= 68
+      - item.mtu | int <= 65535
+    fail_msg: "ERROR: mtu of '{{ item.name }}' must be a number between 68 and 65535, got '{{ item.mtu }}'"
+    quiet: true
+  loop: "{{ pve_setup_network_stanzas | selectattr('mtu', 'defined') | selectattr('mtu') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Confirm bridge and bridge port options are plausible
+  ansible.builtin.assert:
+    that:
+      - item.bridge_fd | default(0, true) | string is match('^[0-9]+$')
+      - item.bridge_fd | default(0, true) | int <= 30
+      - item.bridge_pvid | default(1, true) | string is match('^[0-9]+$')
+      - item.bridge_pvid | default(1, true) | int >= 1
+      - item.bridge_pvid | default(1, true) | int <= 4094
+      - item.bridge_access | default(1, true) | string is match('^[0-9]+$')
+      - item.bridge_access | default(1, true) | int >= 1
+      - item.bridge_access | default(1, true) | int <= 4094
+      - item.bridge_vids | default('2', true) | string is match('^[0-9]+(-[0-9]+)?([ ,]+[0-9]+(-[0-9]+)?)*$')
+      - not (item.bridge_access | default('', true)) or not (item.bridge_pvid | default('', true) or item.bridge_vids | default('', true))
+    fail_msg: >-
+      ERROR: invalid bridge option on '{{ item.name }}': bridge_fd is 0-30 seconds, bridge_pvid and
+      bridge_access are VLAN IDs 1-4094, bridge_vids is a list/range such as "2-4094" or "10 20 30-40",
+      and bridge_access cannot be combined with bridge_pvid/bridge_vids
+    quiet: true
+  loop: "{{ pve_setup_network_stanzas }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Confirm extra addresses and static routes are well-formed
+  ansible.builtin.assert:
+    that:
+      - >-
+        (item.extra_addresses | default([], true) | length == 0 and item.routes | default([], true) | length == 0)
+        or item.address_type in ['static', 'dhcp']
+      - item.extra_addresses | default([], true) is not string
+      - item.extra_addresses | default([], true) | select('match', ipv4_cidr_regex) | list | length == item.extra_addresses | default([], true) | length
+      - item.routes | default([], true) is not string
+      - item.routes | default([], true) | map(attribute='network', default='') | select('match', ipv4_route_regex) | list | length == item.routes | default([], true) | length
+      - item.routes | default([], true) | map(attribute='gateway', default='') | select('match', ipv4_address_regex) | list | length == item.routes | default([], true) | length
+      - item.routes | default([], true) | map(attribute='metric', default=1) | select('match', '^[0-9]+$') | list | length == item.routes | default([], true) | length
+    fail_msg: >-
+      ERROR: extra_addresses / routes of '{{ item.name }}': they need address_type static or dhcp,
+      extra_addresses is a list of IPv4 addresses in CIDR notation (10.20.0.2/24) and routes is a list of
+      {network: 10.30.0.0/16 (or default), gateway: 10.20.0.1, metric: 200 (optional)}
+    quiet: true
+  vars:
+    ipv4_address_regex: '^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])[.]){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$'
+    ipv4_cidr_regex: '^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])[.]){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/([0-9]|[12][0-9]|3[0-2])$'
+    ipv4_route_regex: '^(default|((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])[.]){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(/([0-9]|[12][0-9]|3[0-2]))?)$'
+  loop: "{{ pve_setup_network_stanzas }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# The backup (interfaces.<pid>.<date>~) is the way back if the new file is wrong.
+- name: Write /etc/network/interfaces
+  ansible.builtin.template:
+    src: interfaces.j2
+    dest: /etc/network/interfaces
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+  register: pve_setup_interfaces_file
+  notify: Reload network configuration
+
+- name: Write /etc/resolv.conf
+  ansible.builtin.template:
+    src: resolv.conf.j2
+    dest: /etc/resolv.conf
+    owner: root
+    group: root
+    mode: '0644'
+
+# pveproxy renews its certificate for the host name and address when it starts.
+- name: Write /etc/hosts
+  ansible.builtin.template:
+    src: hosts.j2
+    dest: /etc/hosts
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart pveproxy
+
+- name: Warn that the network change waits for a reboot
+  ansible.builtin.debug:
+    msg: >-
+      /etc/network/interfaces changed, but pve_setup_network_apply is 'reboot' and pve_setup_final_reboot
+      is false: the change takes effect with the next reboot (or run the role with
+      -e pve_setup_network_apply=reload).
+  when:
+    - pve_setup_interfaces_file is changed
+    - pve_setup_network_apply == 'reboot'
+    - not pve_setup_final_reboot | bool

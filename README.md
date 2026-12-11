@@ -20,7 +20,8 @@ On top of the plain package installation the role switches to the Proxmox kernel
 5. **pveproxy** (`05_pveproxy.yml`, `pve_setup_pveproxy_manage`): writes `/etc/default/pveproxy` and restarts pveproxy.
 6. **Post install** (`06_post_install.yml`, `pve_setup_post_install`): removes the installation repository, writes `pve-enterprise.sources`, `proxmox.sources` and `ceph.sources` (disabled stanzas use `Enabled: no`), runs `apt dist-upgrade`, removes the subscription nag from the desktop and mobile Web UI (script `/usr/local/sbin/pve-setup-remove-nag`, run by an apt hook after every dpkg run) or, when disabled, removes script and hook and reinstalls the patched packages to restore the original files.
 7. **HA services** (`07_ha_services.yml`, `pve_setup_ha_services_enabled`): disables and stops `pve-ha-lrm` and `pve-ha-crm` (fails if HA resources are configured) or enables and starts them. `corosync` is not touched.
-8. **Final** (`08_final.yml`): runs handlers, takes the ZFS snapshot `<root dataset>@pve_setup-<date>`, asks for confirmation (`pve_setup_confirm_reboot`) and reboots (`pve_setup_final_reboot`).
+8. **Network** (`08_network.yml`, `pve_setup_network_manage`): validates `ipv4` and writes `/etc/network/interfaces`, `/etc/resolv.conf` and `/etc/hosts` from the variables of ansible-zfs_on_root, see [Network](#network).
+9. **Final** (`09_final.yml`): runs handlers, takes the ZFS snapshot `<root dataset>@pve_setup-<date>`, asks for confirmation (`pve_setup_confirm_reboot`) and reboots (`pve_setup_final_reboot`).
 
 ## Role variables
 
@@ -46,6 +47,10 @@ Defaults are in `defaults/main.yml`, the specification in `meta/argument_specs.y
 | `pve_setup_ceph_release` | `ceph-tentacle` | Ceph release in the repository URLs. |
 | `pve_setup_remove_subscription_nag` | `true` | Remove the subscription dialog from the desktop and mobile Web UI (an apt hook re-applies the patch after package updates). `false` removes the hook and restores the original files by reinstalling `proxmox-widget-toolkit` and `pve-yew-mobile-gui`. |
 | `pve_setup_ha_services_enabled` | `false` | Enable `pve-ha-crm` and `pve-ha-lrm`. They are only needed for High Availability; when `false` they are disabled and stopped and the role fails if HA resources are configured. Set `true` on all nodes before using HA. `corosync` is not touched. |
+| `pve_setup_network_manage` | `false` | Write `/etc/network/interfaces`, `/etc/resolv.conf` and `/etc/hosts` from `ipv4`, `host_name` and `domain_name`. |
+| `pve_setup_network_apply` | `reboot` | `reboot`: the final reboot applies a changed network configuration. `reload`: also run `ifreload -a`, see [Network](#network). |
+| `ipv4` | none | Network configuration of ansible-zfs_on_root (same name, same structure). Needed with `pve_setup_network_manage`. |
+| `host_name` / `domain_name` | current host name / `localdomain` | Names for `/etc/hosts`, as in ansible-zfs_on_root. |
 | `pve_setup_final_reboot` | `true` | Reboot at the end. |
 | `pve_setup_confirm_reboot` | `true` | Ask for ENTER before the final reboot, `false` for unattended runs. |
 
@@ -70,6 +75,23 @@ This is a breaking change. Positive switches replace the old negated ones.
 | `post_install_disable_ceph` | `pve_setup_ceph_repo` (inverted) |
 | `root_pool_name` / `root_dataset_name` | removed (detected from `findmnt`) |
 
+## Network
+
+With `pve_setup_network_manage: true` the role takes over the network configuration of [ansible-zfs_on_root](https://github.com/karigeo/ansible-zfs_on_root): it reads the **same variables** (`ipv4`, `host_name`, `domain_name`), so the host_vars file keeps one network block and a change is made by editing it and rerunning this role. The structure of `ipv4` (interfaces, bonds, bridges, VLANs, MTU, routes, extra addresses, bridge port options, DNS) is documented in the base role under *Network* in `docs/computer-config-settings.md`. The role validates it with the same checks, then writes:
+
+- `/etc/network/interfaces` (previous version kept as `interfaces.<id>.<date>~`),
+- `/etc/resolv.conf`,
+- `/etc/hosts` (first static address of the bridges, bonds and interfaces for `<host_name>.<domain_name>`; pveproxy is restarted so its certificate follows).
+
+`templates/interfaces.j2` is a copy of the template of ansible-zfs_on_root: keep both in sync. `ipv4` has no default here and replaces the whole dictionary, so list everything, as in the base role.
+
+`pve_setup_network_apply` decides how a change gets applied:
+
+- `reboot` (default): the files are written and the final reboot applies them. With `pve_setup_final_reboot: false` the change stays pending (the role warns).
+- `reload`: additionally runs `ifreload -a`, like *Apply Configuration* in the Web UI. **Use with care on remote hosts:** changing the management address or bridge ports can cut the SSH session in the middle of the run, and some changes (bond mode, removed bridge ports) are not applied cleanly without a reboot.
+
+Do not change the management address of a node that is part of a cluster with this role; corosync and the cluster node data would have to be changed as well. `/etc/pve` is not touched.
+
 ## Example playbook
 
 ```yaml
@@ -91,5 +113,5 @@ The role is safe to run again. The keyring is only downloaded if missing, the in
 ## Notes
 
 - `/etc/pve` is the Proxmox cluster file system (FUSE): `storage.cfg` is written without backup files.
-- `/etc/network/interfaces` (e.g. `vmbr0`) is not touched; the base role configures bridges.
+- `/etc/network/interfaces`, `/etc/resolv.conf` and `/etc/hosts` are only touched with `pve_setup_network_manage: true`, otherwise the base role's files stay.
 - After the final reboot the Web UI is at `https://<host>:8006` (user `root`, realm Linux PAM).
