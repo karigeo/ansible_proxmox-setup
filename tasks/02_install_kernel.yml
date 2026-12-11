@@ -21,7 +21,7 @@
   ansible.builtin.package_facts:
     manager: apt
 
-# After the installation proxmox.sources (06_post_install.yml) provides the
+# After the installation proxmox.sources (07_post_install.yml) provides the
 # repository, so the installation repository is not written again.
 - name: Add the Proxmox VE installation repository
   ansible.builtin.template:
