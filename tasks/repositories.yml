@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT-0
+---
+# Imported by 03_install_pve.yml right after proxmox-ve is installed, and by
+# 02_install_kernel.yml when it already is. pve-manager ships an enabled
+# pve-enterprise.sources, without a subscription every later "apt update"
+# fails with 401 until it is rewritten.
+- name: Remove the Proxmox VE installation repository
+  ansible.builtin.file:
+    path: "{{ pve_setup_install_repo_path }}"
+    state: absent
+  register: pve_setup_install_repo_removed
+
+- name: Write the Proxmox VE repository files
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/apt/sources.list.d/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - pve-enterprise.sources
+    - proxmox.sources
+    - ceph.sources
+  register: pve_setup_repo_files
+
+- name: Update the apt cache for the changed repositories
+  ansible.builtin.apt:
+    update_cache: true
+  when: pve_setup_install_repo_removed is changed or pve_setup_repo_files is changed

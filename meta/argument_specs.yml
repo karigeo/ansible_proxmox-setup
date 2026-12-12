@@ -133,7 +133,7 @@ argument_specs:
       pve_setup_post_install:
         type: bool
         description:
-          - Write the final repository files, remove the installation repository and upgrade the system.
+          - Upgrade the system (C(apt dist-upgrade)) and remove or restore the subscription nag. The repository files are written in any case.
         default: true
       pve_setup_repo_enterprise:
         type: bool

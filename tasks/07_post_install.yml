@@ -1,22 +1,5 @@
 # SPDX-License-Identifier: MIT-0
 ---
-- name: Remove the Proxmox VE installation repository
-  ansible.builtin.file:
-    path: "{{ pve_setup_install_repo_path }}"
-    state: absent
-
-- name: Write the Proxmox VE repository files
-  ansible.builtin.template:
-    src: "{{ item }}.j2"
-    dest: "/etc/apt/sources.list.d/{{ item }}"
-    owner: root
-    group: root
-    mode: '0644'
-  loop:
-    - pve-enterprise.sources
-    - proxmox.sources
-    - ceph.sources
-
 - name: Update apt cache and upgrade the system
   ansible.builtin.apt:
     update_cache: true

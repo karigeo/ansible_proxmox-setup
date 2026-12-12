@@ -26,7 +26,7 @@ pve_setup_kernel_unused_packages: >-
      | reject('match', '^proxmox-(kernel|headers)-(' ~ (pve_setup_kernel_keep_series | map('regex_escape') | join('|')) ~ ')($|[.])')
      | list }}
 
-# Repository file used only while installing; removed in 07_post_install.yml
+# Repository file used only while installing; removed in repositories.yml
 pve_setup_install_repo_path: /etc/apt/sources.list.d/pve-install-repo.sources
 
 # Subscription nag removal (07_post_install.yml)

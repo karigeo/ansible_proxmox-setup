@@ -34,6 +34,9 @@
       - chrony
     state: present
 
+- name: Replace the installation repository with the Proxmox VE repository files
+  ansible.builtin.import_tasks: repositories.yml
+
 - name: Gather package facts
   ansible.builtin.package_facts:
     manager: apt

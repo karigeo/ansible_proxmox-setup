@@ -122,16 +122,21 @@ pve_setup_pveproxy_allow_from: "all"
 pve_setup_pveproxy_deny_from: ""
 pve_setup_pveproxy_policy: "allow"
 
-# [ Post install ]##############################################################
-# Replace the installation repository with the final repository files and
-# upgrade the system.
-pve_setup_post_install: true
+# [ Repositories ]##############################################################
+# Written to pve-enterprise.sources, proxmox.sources and ceph.sources right
+# after proxmox-ve is installed (disabled entries get "Enabled: no"), replacing
+# the installation repository and the enabled pve-enterprise.sources of
+# pve-manager. Always done, independent of pve_setup_post_install.
 pve_setup_repo_enterprise: false
 pve_setup_repo_no_subscription: true
 pve_setup_repo_test: false
 # Enable the Ceph repositories (only the ones of the enabled repo switches above).
 pve_setup_ceph_repo: false
 pve_setup_ceph_release: ceph-tentacle
+
+# [ Post install ]##############################################################
+# Upgrade the system and handle the subscription nag (below).
+pve_setup_post_install: true
 # Patch the "No valid subscription" dialog out of the desktop and mobile Web UI
 # (re-applied by an apt hook after every package update). false restores the
 # original files by reinstalling proxmox-widget-toolkit and pve-yew-mobile-gui.
