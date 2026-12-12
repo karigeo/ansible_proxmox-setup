@@ -16,6 +16,32 @@
     - not pve_setup_final_reboot | bool
     - ansible_facts['kernel'] is not match(pve_setup_kernel_selected_pattern ~ '$')
 
+# ansible-zfs_on_root expires the root password (passwd --expire), and the Web
+# UI login root@pam fails until it is changed on the console or over SSH.
+# Prints only the day of the last change and the lock state, never the hash.
+- name: Get the state of the root password
+  ansible.builtin.command:
+    argv: [awk, -F, ':', '$1 == "root" { print $3, ($2 ~ /^[!*]/ ? "locked" : "usable") }', /etc/shadow]
+  register: pve_setup_root_password
+  changed_when: false
+  check_mode: false
+
+- name: Remember whether root can log in to the Web UI
+  ansible.builtin.set_fact:
+    pve_setup_root_password_problem: >-
+      {{ 'locked' if pve_setup_root_password.stdout.split()[1] | default('') == 'locked'
+         else 'expired' if pve_setup_root_password.stdout.split()[0] | default('') == '0'
+         else '' }}
+
+- name: Warn that root cannot log in to the Web UI
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: the root password is {{ pve_setup_root_password_problem }}
+      ({{ 'passwd --lock' if pve_setup_root_password_problem == 'locked' else 'must be changed, as set by ansible-zfs_on_root' }}).
+      The Web UI login as root (realm Linux PAM) fails until it is changed: run "passwd root"
+      on the console or over SSH.
+  when: pve_setup_root_password_problem | length > 0
+
 - name: Get a timestamp for the snapshot
   ansible.builtin.command: date +%Y%m%d-%H%M%S
   register: pve_setup_timestamp
@@ -38,6 +64,9 @@
 
           * ZFS snapshot "{{ pve_setup_root_dataset }}@pve_setup-{{ pve_setup_timestamp.stdout }}" was created.
           * Kernel series: {{ pve_setup_kernel_selected_series or 'not selected by this role' }}.
+          {% if pve_setup_root_password_problem | length > 0 %}
+          * The root password is {{ pve_setup_root_password_problem }}: run "passwd root" before logging in to the Web UI.
+          {% endif %}
           * After the reboot the Proxmox VE Web UI is available at
             https://{{ ansible_host | default(inventory_hostname) }}:8006
             (login as root, realm "Linux PAM standard authentication").

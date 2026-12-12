@@ -22,7 +22,7 @@ On top of the plain package installation the role switches to the Proxmox kernel
 7. **Post install** (`07_post_install.yml`, `pve_setup_post_install`): runs `apt dist-upgrade`, removes the subscription nag from the desktop and mobile Web UI (script `/usr/local/sbin/pve-setup-remove-nag`, run by an apt hook after every dpkg run) or, when disabled, removes script and hook and reinstalls the patched packages to restore the original files.
 8. **HA services** (`08_ha_services.yml`, `pve_setup_ha_services_enabled`): disables and stops `pve-ha-lrm` and `pve-ha-crm` (fails if HA resources are configured) or enables and starts them. `corosync` is not touched.
 9. **Network** (`09_network.yml`, `pve_setup_network_manage`): validates `ipv4` and writes `/etc/network/interfaces`, `/etc/resolv.conf` and `/etc/hosts` from the variables of ansible-zfs_on_root, see [Network](#network).
-10. **Final** (`10_final.yml`): runs handlers, checks the kernel selection again (`kernel_pin.yml`), takes the ZFS snapshot `<root dataset>@pve_setup-<date>`, asks for confirmation (`pve_setup_confirm_reboot`), reboots (`pve_setup_final_reboot`) and checks that the selected kernel series is running.
+10. **Final** (`10_final.yml`): runs handlers, checks the kernel selection again (`kernel_pin.yml`), warns if the root password is expired or locked (the Web UI login as `root@pam` fails until it is changed with `passwd root`), takes the ZFS snapshot `<root dataset>@pve_setup-<date>`, asks for confirmation (`pve_setup_confirm_reboot`), reboots (`pve_setup_final_reboot`) and checks that the selected kernel series is running.
 
 ## Role variables
 
@@ -210,4 +210,4 @@ The role is safe to run again. The keyring is only downloaded if missing, the in
 
 - `/etc/pve` is the Proxmox cluster file system (FUSE): `storage.cfg` is written without backup files.
 - `/etc/network/interfaces`, `/etc/resolv.conf` and `/etc/hosts` are only touched with `pve_setup_network_manage: true`, otherwise the base role's files stay.
-- After the final reboot the Web UI is at `https://<host>:8006` (user `root`, realm Linux PAM).
+- After the final reboot the Web UI is at `https://<host>:8006` (user `root`, realm Linux PAM). ansible-zfs_on_root expires the root password, so change it with `passwd root` (console or SSH) before the first login; the role warns while it is still expired. It does not set the password itself.
