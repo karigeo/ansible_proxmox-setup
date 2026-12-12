@@ -62,6 +62,23 @@
     fail_msg: "pve_setup_kernel_headers: true needs pve_setup_remove_zfs_dkms: true."
     quiet: true
 
+# Not in meta/argument_specs.yml: options there would reject all other keys.
+# No loop, the entries can hold secrets.
+- name: Assert that every storage has a name and a type
+  ansible.builtin.assert:
+    that:
+      - pve_setup_storage_config | rejectattr('name', 'defined') | list | length == 0
+      - pve_setup_storage_config | rejectattr('type', 'defined') | list | length == 0
+      - >-
+        pve_setup_storage_config | map(attribute='name') | map('string')
+        | select('match', '^[A-Za-z][A-Za-z0-9._-]*$') | list | length == pve_setup_storage_config | length
+      - pve_setup_storage_config | map(attribute='name') | unique | list | length == pve_setup_storage_config | length
+    fail_msg: >-
+      Every entry of pve_setup_storage_config needs a type and a unique name (letter first, then letters,
+      digits, ".", "_", "-"). Names: {{ pve_setup_storage_config | map(attribute='name', default='<missing>') | join(', ') }}
+    quiet: true
+  when: pve_setup_storage_manage | bool
+
 # Fail before the kernel reboot. tn_api_key and other secrets live in the same
 # entries: they must not show up in any output.
 - name: Check the TrueNAS storages

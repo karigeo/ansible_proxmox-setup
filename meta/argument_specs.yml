@@ -90,8 +90,10 @@ argument_specs:
         type: list
         elements: dict
         description:
-          - "Storages for C(/etc/pve/storage.cfg). Every key besides I(name) and I(type) is written as
+          - "Storages for C(/etc/pve/storage.cfg). Every entry needs I(name) (storage ID) and I(type)
+            (e.g. C(dir), C(zfspool), C(lvmthin), C(truenasplugin)); every other key is written as
             C(key value) line."
+          - The keys are not listed as options here, the argument validation would reject all others.
           - "Entries of type C(truenasplugin) need I(pve_setup_truenas_plugin) and are checked before anything
             is installed; their blocks are written without log and diff output because they hold the API key."
         default:
@@ -105,17 +107,6 @@ argument_specs:
             pool: rpool/data
             content: images,rootdir
             sparse: 1
-        options:
-          name:
-            type: str
-            required: true
-            description:
-              - Storage ID.
-          type:
-            type: str
-            required: true
-            description:
-              - Storage type, e.g. C(dir), C(zfspool), C(lvmthin), C(truenasplugin).
       pve_setup_pveproxy_manage:
         type: bool
         description:
