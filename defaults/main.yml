@@ -14,6 +14,12 @@
 # Quote the value: 6.10 without quotes is the number 6.1.
 pve_setup_kernel_series: ""
 
+# Install the Proxmox kernel headers, needed to build DKMS modules (e.g. NVIDIA):
+# proxmox-headers-X.Y for a series "X.Y", else proxmox-default-headers. false
+# skips this, installed headers are never removed. Needs
+# pve_setup_remove_zfs_dkms.
+pve_setup_kernel_headers: false
+
 # Extra kernel command line tokens, e.g. "nomodeset i915.modeset=0". They are
 # appended to the ZFSBootMenu property org.zfsbootmenu:commandline of the root
 # dataset (missing tokens only, existing ones such as spl_hostid are kept)

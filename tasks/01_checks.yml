@@ -55,6 +55,13 @@
       found {{ pve_setup_kernel_series }}.
     quiet: true
 
+# Debian's zfs-dkms would be built against the Proxmox kernel headers.
+- name: Assert that zfs-dkms is removed when kernel headers are wanted
+  ansible.builtin.assert:
+    that: not pve_setup_kernel_headers | bool or pve_setup_remove_zfs_dkms | bool
+    fail_msg: "pve_setup_kernel_headers: true needs pve_setup_remove_zfs_dkms: true."
+    quiet: true
+
 # Fail before the kernel reboot. tn_api_key and other secrets live in the same
 # entries: they must not show up in any output.
 - name: Check the TrueNAS storages

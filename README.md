@@ -15,7 +15,7 @@ On top of the plain package installation the role switches to the Proxmox kernel
 
 1. **Checks** (`01_checks.yml`): Debian Trixie, `/` is ZFS (the dataset is remembered as root dataset), the host name resolves to a non-loopback IP.
 2. **Kernel** (`02_install_kernel.yml`): downloads the Proxmox archive keyring (sha256 verified), adds the installation repository, upgrades the system, optionally adds `pve_setup_kernel_cmdline_extra` to the ZFSBootMenu property `org.zfsbootmenu:commandline` of the root dataset, installs `proxmox-default-kernel` and the series of `pve_setup_kernel_series`, points ZFSBootMenu to that series (`kernel_pin.yml`, see [Opt-in kernel](#opt-in-kernel)), reboots if the running kernel is not a `-pve` kernel and asserts that the Proxmox kernel is running.
-3. **Install** (`03_install_pve.yml`): preseeds postfix, purges `systemd-timesyncd`, installs `proxmox-ve postfix open-iscsi chrony`, removes the Debian `linux-image-*` packages (only after the Proxmox kernel was verified), purges `zfs-dkms`, the Debian kernel headers and `/etc/dkms/zfs.conf` (`pve_setup_remove_zfs_dkms`) and runs `apt autoremove`.
+3. **Install** (`03_install_pve.yml`): preseeds postfix, purges `systemd-timesyncd`, installs `proxmox-ve postfix open-iscsi chrony`, removes the Debian `linux-image-*` packages (only after the Proxmox kernel was verified), purges `zfs-dkms`, the Debian kernel headers and `/etc/dkms/zfs.conf` (`pve_setup_remove_zfs_dkms`), installs the Proxmox kernel headers (`pve_setup_kernel_headers`) and runs `apt autoremove`.
 4. **TrueNAS plugin** (`04_truenas_plugin.yml`, `pve_setup_truenas_plugin`): adds the APT repository of the [TrueNAS Proxmox VE storage plugin](https://github.com/truenas/truenas-proxmox-plugin) (key sha256 verified), installs `truenas-proxmox-plugin` and `nvme-cli`, makes sure `truenas-plugin-broker` runs, loads `nvme_tcp` (also at boot) and creates `/etc/nvme/hostnqn` if missing. The package restarts the Proxmox VE daemons itself.
 5. **storage.cfg** (`05_storage.yml`, `pve_setup_storage_manage`): one managed block per entry of `pve_setup_storage_config`.
 6. **pveproxy** (`06_pveproxy.yml`, `pve_setup_pveproxy_manage`): writes `/etc/default/pveproxy` and restarts pveproxy.
@@ -31,6 +31,7 @@ Defaults are in `defaults/main.yml`, the specification in `meta/argument_specs.y
 | Variable | Default | Description |
 |---|---|---|
 | `pve_setup_kernel_series` | `""` | Kernel series to boot: `"X.Y"` (e.g. an opt-in kernel), `"default"` or `""` (leave the kernel selection alone). See [Opt-in kernel](#opt-in-kernel). |
+| `pve_setup_kernel_headers` | `false` | Install the Proxmox kernel headers for DKMS modules (`proxmox-headers-X.Y` for a series, else `proxmox-default-headers`). Needs `pve_setup_remove_zfs_dkms`, installed headers are never removed. |
 | `pve_setup_kernel_cmdline_extra` | `""` | Extra kernel command line tokens, e.g. `nomodeset i915.modeset=0`. Missing tokens are appended to `org.zfsbootmenu:commandline` of the root dataset, existing tokens are kept. |
 | `pve_setup_remove_zfs_dkms` | `true` | Purge Debian `zfs-dkms`, Debian kernel headers and `/etc/dkms/zfs.conf`. |
 | `pve_setup_postfix_mailer_type` | `"Local only"` | `Local only`, `Satellite system`, `Internet Site` or `No configuration`. |
@@ -94,6 +95,8 @@ The series has to be available in an enabled repository. New opt-in kernels are 
 ZFSBootMenu boots the highest kernel version in `/boot`. The role sets the property `org.zfsbootmenu:kernel` of the root dataset only if that would not be the selected series (an older series, or going back), and removes it as soon as it is no longer needed. With a non-empty `pve_setup_kernel_series` the role owns this property and overwrites manual values. `proxmox-boot-tool kernel pin` has no effect on these hosts.
 
 On a new installation the host boots the selected series right away. On an installed Proxmox VE host the switch happens at the final reboot.
+
+**DKMS modules** (e.g. NVIDIA) need the headers of the kernel: set `pve_setup_kernel_headers: true`. ZFS comes prebuilt with the Proxmox kernels. Check that your modules support a new series before selecting it.
 
 **Going back:** set `pve_setup_kernel_series: "default"`. The role points ZFSBootMenu to the default series and reboots into it. The opt-in kernel stays installed.
 

@@ -70,6 +70,15 @@
         path: /etc/dkms/zfs.conf
         state: absent
 
+# Only now that zfs-dkms is gone, DKMS would try to build it for the new headers.
+- name: Install the Proxmox VE kernel headers
+  ansible.builtin.apt:
+    name: >-
+      {{ 'proxmox-default-headers' if pve_setup_kernel_series in ['', 'default']
+         else 'proxmox-headers-' ~ pve_setup_kernel_series }}
+    state: present
+  when: pve_setup_kernel_headers | bool
+
 - name: Remove unused packages
   ansible.builtin.apt:
     autoremove: true

@@ -20,6 +20,12 @@ argument_specs:
             leaves the kernel selection alone."
           - With a value, the role owns the ZFSBootMenu property C(org.zfsbootmenu:kernel) of the root dataset.
         default: ""
+      pve_setup_kernel_headers:
+        type: bool
+        description:
+          - Install the Proxmox kernel headers for DKMS modules, C(proxmox-headers-X.Y) for a series C(X.Y), else C(proxmox-default-headers).
+          - Needs I(pve_setup_remove_zfs_dkms). Installed headers are never removed.
+        default: false
       pve_setup_kernel_cmdline_extra:
         type: str
         description:
