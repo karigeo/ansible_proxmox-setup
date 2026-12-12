@@ -44,7 +44,7 @@ ZFSBootMenu (v3.1.0) boots the highest version in `/boot` (`sort -V`), or the hi
 
 ## Gotchas
 
-- `/etc/pve` is pmxcfs (FUSE): no `backup`, `chmod`/`chown` there. The `etc-pve` dataset of the base role lies under the mount.
+- `/etc/pve` is pmxcfs (FUSE): no `backup`, and `chmod`/`chown` fail with EPERM unless they match what pmxcfs sets (0640 root:www-data, 0600 for `priv/`). Ansible's atomic replace therefore fails there: write with `unsafe_writes: true`, and create a missing file with a shell redirect first, since `atomic_move` always chmods a file it creates (seen on pmxnode01 with ansible-core 2.22). The `etc-pve` dataset of the base role lies under the mount.
 - ifupdown2 replaces ifupdown while `proxmox-ve` is installed; the bridge `vmbr0` is created by the base role (`ipv4.bridges`) and, with `pve_setup_network_manage`, kept by `09_network.yml`.
 - The base role's apt hook snapshots the root dataset (`@apt_<date>`) before every apt/dpkg run.
 - The base role writes `debian.sources`; this role does not touch it. `/etc/network/interfaces`, `/etc/resolv.conf` and `/etc/hosts` are written by this role only with `pve_setup_network_manage: true`, from the base role's variables `ipv4`, `host_name`, `domain_name`; `interfaces.j2`, the validation in `09_network.yml` and the `pve_setup_network_stanzas`/`pve_setup_dns_servers` vars are copies from `../ansible-zfs_on_root`: keep them in sync when the base role changes.

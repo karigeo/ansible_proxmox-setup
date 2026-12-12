@@ -1,10 +1,24 @@
 # SPDX-License-Identifier: MIT-0
 ---
 # /etc/pve is a FUSE mount (pmxcfs): no backup files (they would be replicated
-# cluster-wide) and no chmod/chown.
+# cluster-wide), and chmod/chown fail unless they match the mode pmxcfs sets
+# (0640 root:www-data). Ansible's atomic replace copies the permissions of its
+# temp file and fails there; unsafe_writes then falls back to writing the file
+# in place. A file that Ansible creates is chmodded afterwards in any case, so
+# a missing storage.cfg is created with a plain redirect first.
+- name: Check for storage.cfg
+  ansible.builtin.stat:
+    path: "{{ pve_setup_storage_cfg_path }}"
+  register: pve_setup_storage_cfg
+
+- name: Create an empty storage.cfg
+  ansible.builtin.shell: ": >> {{ pve_setup_storage_cfg_path }}"
+  changed_when: true
+  when: not pve_setup_storage_cfg.stat.exists
+
 - name: Populate storage.cfg  # noqa: risky-file-permissions
   ansible.builtin.blockinfile:
-    path: /etc/pve/storage.cfg
+    path: "{{ pve_setup_storage_cfg_path }}"
     create: true
     block: "{{ lookup('ansible.builtin.template', 'storage.cfg.j2') }}"
     marker: "# {mark} ANSIBLE MANAGED BLOCK FOR {{ item.name }}"
@@ -12,6 +26,7 @@
     prepend_newline: true
     append_newline: true
     state: present
+    unsafe_writes: true
   loop: "{{ pve_setup_storage_config | rejectattr('type', 'eq', 'truenasplugin') | list }}"
   loop_control:
     label: "{{ item.name }}"
@@ -20,7 +35,7 @@
 # CHAP/DH-CHAP secrets): no log, no diff.
 - name: Populate storage.cfg with the TrueNAS storages  # noqa: risky-file-permissions
   ansible.builtin.blockinfile:
-    path: /etc/pve/storage.cfg
+    path: "{{ pve_setup_storage_cfg_path }}"
     create: true
     block: "{{ lookup('ansible.builtin.template', 'storage.cfg.j2') }}"
     marker: "# {mark} ANSIBLE MANAGED BLOCK FOR {{ item.name }}"
@@ -28,6 +43,7 @@
     prepend_newline: true
     append_newline: true
     state: present
+    unsafe_writes: true
   loop: "{{ pve_setup_truenas_storages }}"
   loop_control:
     label: "{{ item.name }}"

@@ -26,6 +26,9 @@ pve_setup_kernel_unused_packages: >-
      | reject('match', '^proxmox-(kernel|headers)-(' ~ (pve_setup_kernel_keep_series | map('regex_escape') | join('|')) ~ ')($|[.])')
      | list }}
 
+# Storage configuration on pmxcfs (05_storage.yml)
+pve_setup_storage_cfg_path: /etc/pve/storage.cfg
+
 # Repository file used only while installing; removed in repositories.yml
 pve_setup_install_repo_path: /etc/apt/sources.list.d/pve-install-repo.sources
 
