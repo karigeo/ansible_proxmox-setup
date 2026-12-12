@@ -45,7 +45,7 @@
 - name: Load nvme_tcp at boot
   ansible.builtin.copy:
     content: |
-      # {{ ansible_managed }}
+      # Ansible managed (ansible_proxmox-setup)
       nvme_tcp
     dest: "{{ pve_setup_truenas_nvme_modules_path }}"
     owner: root
@@ -110,7 +110,7 @@
 - name: Limit the I/O size of TrueNAS NVMe namespaces
   ansible.builtin.copy:
     content: |
-      # {{ ansible_managed }}
+      # Ansible managed (ansible_proxmox-setup)
       ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="nvme*n*", ENV{DEVTYPE}=="disk", \
         ATTRS{subsysnqn}=="nqn.*truenas*", ATTR{queue/max_sectors_kb}="{{ pve_setup_truenas_nvme_max_sectors_kb | int }}"
     dest: "{{ pve_setup_truenas_udev_rule_path }}"
