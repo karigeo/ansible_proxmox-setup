@@ -15,6 +15,17 @@ pve_setup_kernel_selected_series: >-
 # dots keep "7.3" from matching 6.17.3.
 pve_setup_kernel_selected_pattern: "{{ pve_setup_kernel_selected_series | regex_escape }}\\..*-pve"
 
+# Series that pve_setup_kernel_purge_unused keeps: default, selected, running
+pve_setup_kernel_keep_series: >-
+  {{ [pve_setup_kernel_default_series, pve_setup_kernel_selected_series,
+      ansible_facts['kernel'].split('.')[:2] | join('.')] | select | unique | list }}
+# Installed kernel and header packages of all other series (needs package facts)
+pve_setup_kernel_unused_packages: >-
+  {{ ansible_facts['packages'].keys()
+     | select('match', '^proxmox-(kernel|headers)-[0-9]+\.[0-9]+($|[.])')
+     | reject('match', '^proxmox-(kernel|headers)-(' ~ (pve_setup_kernel_keep_series | map('regex_escape') | join('|')) ~ ')($|[.])')
+     | list }}
+
 # Repository file used only while installing; removed in 07_post_install.yml
 pve_setup_install_repo_path: /etc/apt/sources.list.d/pve-install-repo.sources
 

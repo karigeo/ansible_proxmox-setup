@@ -96,3 +96,18 @@
       The Debian kernels are not removed. Check the ZFSBootMenu boot menu, the kernel command line
       (pve_setup_kernel_cmdline_extra) and the console.
     quiet: true
+
+# After the reboot, so the running kernel is the one to keep.
+- name: Purge unused kernel series
+  when: pve_setup_kernel_purge_unused | bool
+  block:
+    - name: Gather package facts
+      ansible.builtin.package_facts:
+        manager: apt
+
+    - name: Purge the kernels and headers of unused series
+      ansible.builtin.apt:
+        name: "{{ pve_setup_kernel_unused_packages }}"
+        state: absent
+        purge: true
+      when: pve_setup_kernel_unused_packages | length > 0

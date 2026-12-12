@@ -26,6 +26,11 @@ argument_specs:
           - Install the Proxmox kernel headers for DKMS modules, C(proxmox-headers-X.Y) for a series C(X.Y), else C(proxmox-default-headers).
           - Needs I(pve_setup_remove_zfs_dkms). Installed headers are never removed.
         default: false
+      pve_setup_kernel_purge_unused:
+        type: bool
+        description:
+          - Purge the kernel and header packages of all series except the default, the selected and the running one.
+        default: false
       pve_setup_kernel_cmdline_extra:
         type: str
         description:

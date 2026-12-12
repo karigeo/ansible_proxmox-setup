@@ -20,6 +20,11 @@ pve_setup_kernel_series: ""
 # pve_setup_remove_zfs_dkms.
 pve_setup_kernel_headers: false
 
+# Purge the kernels and headers of all series except the default, the selected
+# (pve_setup_kernel_series) and the running one, also series installed by hand.
+# Old builds within a series are removed by "apt autoremove" without this.
+pve_setup_kernel_purge_unused: false
+
 # Extra kernel command line tokens, e.g. "nomodeset i915.modeset=0". They are
 # appended to the ZFSBootMenu property org.zfsbootmenu:commandline of the root
 # dataset (missing tokens only, existing ones such as spl_hostid are kept)

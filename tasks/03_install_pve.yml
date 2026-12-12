@@ -70,7 +70,7 @@
         path: /etc/dkms/zfs.conf
         state: absent
 
-# Only now that zfs-dkms is gone, DKMS would try to build it for the new headers.
+# After the zfs-dkms purge: else DKMS would build zfs-dkms for the new headers.
 - name: Install the Proxmox VE kernel headers
   ansible.builtin.apt:
     name: >-
