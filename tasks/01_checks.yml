@@ -45,6 +45,16 @@
       Proxmox VE needs a static IP for its host name in /etc/hosts.
     quiet: true
 
+- name: Assert that the kernel series is valid
+  ansible.builtin.assert:
+    that:
+      - pve_setup_kernel_series is string
+      - pve_setup_kernel_series is match('^(default|[0-9]+\.[0-9]+)?$')
+    fail_msg: >-
+      pve_setup_kernel_series must be "", "default" or a quoted kernel series such as "7.3",
+      found {{ pve_setup_kernel_series }}.
+    quiet: true
+
 # Fail before the kernel reboot. tn_api_key and other secrets live in the same
 # entries: they must not show up in any output.
 - name: Check the TrueNAS storages

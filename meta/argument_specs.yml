@@ -12,6 +12,14 @@ argument_specs:
       - Optionally takes over the network configuration (C(/etc/network/interfaces), C(/etc/resolv.conf),
         C(/etc/hosts)) from ansible-zfs_on_root, using its variable names.
     options:
+      pve_setup_kernel_series:
+        type: str
+        description:
+          - "Kernel series to boot. C(X.Y) installs C(proxmox-kernel-X.Y), e.g. an opt-in kernel, and boots it.
+            C(default) boots the series of C(proxmox-default-kernel). Empty installs no additional kernel and
+            leaves the kernel selection alone."
+          - With a value, the role owns the ZFSBootMenu property C(org.zfsbootmenu:kernel) of the root dataset.
+        default: ""
       pve_setup_kernel_cmdline_extra:
         type: str
         description:

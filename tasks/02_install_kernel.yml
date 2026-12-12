@@ -69,6 +69,15 @@
     name: proxmox-default-kernel
     state: present
 
+- name: Install the selected kernel series
+  ansible.builtin.apt:
+    name: proxmox-kernel-{{ pve_setup_kernel_series }}
+    state: present
+  when: pve_setup_kernel_series not in ['', 'default']
+
+- name: Select the kernel that ZFSBootMenu boots
+  ansible.builtin.import_tasks: kernel_pin.yml
+
 - name: Reboot into the Proxmox VE kernel
   ansible.builtin.reboot:
     reboot_timeout: 900

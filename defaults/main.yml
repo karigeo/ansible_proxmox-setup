@@ -4,6 +4,16 @@
 # Mirrored by meta/argument_specs.yml and the README tables.
 
 # [ Kernel ]####################################################################
+# Kernel series to boot:
+#   ""        the role installs no additional kernel and leaves the kernel
+#             selection alone.
+#   "X.Y"     install proxmox-kernel-X.Y, e.g. an opt-in kernel such as "7.3",
+#             and boot it.
+#   "default" boot the series of proxmox-default-kernel, e.g. to go back from an
+#             opt-in kernel.
+# Quote the value: 6.10 without quotes is the number 6.1.
+pve_setup_kernel_series: ""
+
 # Extra kernel command line tokens, e.g. "nomodeset i915.modeset=0". They are
 # appended to the ZFSBootMenu property org.zfsbootmenu:commandline of the root
 # dataset (missing tokens only, existing ones such as spl_hostid are kept)

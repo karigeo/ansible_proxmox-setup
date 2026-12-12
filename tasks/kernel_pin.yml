@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MIT-0
+---
+# Imported by 02_install_kernel.yml (before the reboot) and 10_final.yml (the
+# upgrade can bring a new series). ZFSBootMenu boots the highest version in
+# /boot, unless the property org.zfsbootmenu:kernel of the dataset matches
+# another kernel. The property is only set while it is needed, so that a newer
+# default series is not held back.
+- name: Get the dependencies of proxmox-default-kernel
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, -f, '${Depends}', proxmox-default-kernel]
+  register: pve_setup_default_kernel
+  changed_when: false
+
+- name: Remember the default kernel series
+  ansible.builtin.set_fact:
+    pve_setup_kernel_default_series: >-
+      {{ pve_setup_default_kernel.stdout | regex_search('proxmox-kernel-([0-9]+\.[0-9]+)', '\1') | first }}
+
+- name: Point ZFSBootMenu to the selected kernel series
+  when: pve_setup_kernel_series | length > 0
+  block:
+    # sort -V is the order that ZFSBootMenu uses.
+    - name: Get the newest kernel in /boot
+      ansible.builtin.shell: set -o pipefail && ls /boot/vmlinuz-* | sort -V | tail -n 1
+      args:
+        executable: /bin/bash
+      register: pve_setup_newest_kernel
+      changed_when: false
+
+    - name: Read the ZFSBootMenu kernel property of the root dataset
+      ansible.builtin.command: zfs get -H -o value,source org.zfsbootmenu:kernel {{ pve_setup_root_dataset }}
+      register: pve_setup_zbm_kernel
+      changed_when: false
+
+    - name: Calculate the kernel pin
+      ansible.builtin.set_fact:
+        pve_setup_kernel_pin: >-
+          {{ '' if pve_setup_newest_kernel.stdout is match('/boot/vmlinuz-' ~ pve_setup_kernel_selected_pattern ~ '$')
+             else 'vmlinuz-' ~ pve_setup_kernel_selected_pattern }}
+
+    - name: Pin the selected kernel series
+      ansible.builtin.command:
+        argv:
+          - zfs
+          - set
+          - "org.zfsbootmenu:kernel={{ pve_setup_kernel_pin }}"
+          - "{{ pve_setup_root_dataset }}"
+      changed_when: true
+      when:
+        - pve_setup_kernel_pin | length > 0
+        - pve_setup_zbm_kernel.stdout.split()[0] != pve_setup_kernel_pin
+
+    - name: Remove the kernel pin, the selected series is the newest
+      ansible.builtin.command: zfs inherit org.zfsbootmenu:kernel {{ pve_setup_root_dataset }}
+      changed_when: true
+      when:
+        - pve_setup_kernel_pin | length == 0
+        - pve_setup_zbm_kernel.stdout.split()[1] == 'local'

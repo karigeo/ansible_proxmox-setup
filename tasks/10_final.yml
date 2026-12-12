@@ -3,6 +3,19 @@
 - name: Run pending handlers
   ansible.builtin.meta: flush_handlers
 
+- name: Select the kernel for the next boot
+  ansible.builtin.import_tasks: kernel_pin.yml
+
+- name: Warn that the selected kernel series is not running yet
+  ansible.builtin.debug:
+    msg: >-
+      The running kernel is {{ ansible_facts['kernel'] }}, the {{ pve_setup_kernel_selected_series }} series
+      is used from the next reboot on (pve_setup_final_reboot is false).
+  when:
+    - pve_setup_kernel_series | length > 0
+    - not pve_setup_final_reboot | bool
+    - ansible_facts['kernel'] is not match(pve_setup_kernel_selected_pattern ~ '$')
+
 - name: Get a timestamp for the snapshot
   ansible.builtin.command: date +%Y%m%d-%H%M%S
   register: pve_setup_timestamp
@@ -24,6 +37,7 @@
           ##########################################################
 
           * ZFS snapshot "{{ pve_setup_root_dataset }}@pve_setup-{{ pve_setup_timestamp.stdout }}" was created.
+          * Kernel series: {{ pve_setup_kernel_selected_series or 'not selected by this role' }}.
           * After the reboot the Proxmox VE Web UI is available at
             https://{{ ansible_host | default(inventory_hostname) }}:8006
             (login as root, realm "Linux PAM standard authentication").
@@ -37,3 +51,17 @@
       ansible.builtin.reboot:
         pre_reboot_delay: 5
         reboot_timeout: 3600
+
+    - name: Refresh facts after the final reboot
+      ansible.builtin.setup:
+        gather_subset:
+          - min
+
+    - name: Assert that the selected kernel series is running
+      ansible.builtin.assert:
+        that: ansible_facts['kernel'] is match(pve_setup_kernel_selected_pattern ~ '$')
+        fail_msg: >-
+          The running kernel is {{ ansible_facts['kernel'] }}, not of the selected series
+          {{ pve_setup_kernel_selected_series }}. Check org.zfsbootmenu:kernel and the ZFSBootMenu boot menu.
+        quiet: true
+      when: pve_setup_kernel_series | length > 0
